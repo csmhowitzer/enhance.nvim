@@ -94,7 +94,7 @@ end
 ---@param str string String to check
 ---@return boolean True if string is an arrow
 local function is_arrow(str)
-	return str == "▸" or str == "▾"
+	return str == "▶" or str == "▼"
 end
 
 ---Check if a string is a status symbol
@@ -931,7 +931,7 @@ end
 ---@param is_expanded boolean Whether node is expanded
 ---@return string arrow Arrow character
 local function get_arrow_icon(is_expanded)
-	return is_expanded and "▾" or "▸"
+	return is_expanded and "▼" or "▶"
 end
 
 ---Get icon for tree node type
@@ -993,7 +993,7 @@ local function build_explorer_content()
 		local is_expanded = expanded[conn_key]
 
 		-- Use arrow icons for expand/collapse (consistent with folders)
-		local expand_icon = is_expanded and "▾" or "▸"
+		local expand_icon = is_expanded and "▼" or "▶"
 
 		-- Connection line: status, expand arrow, db icon, name (normalized - spaces to underscores)
 		local line = string.format("%s %s %s %s", status_icon, expand_icon, icon, normalize_name(conn.name))
@@ -1250,6 +1250,11 @@ local function apply_status_highlights()
 
 	local lines = vim.api.nvim_buf_get_lines(explorer_buf, 0, -1, false)
 
+	-- header line
+	if lines[1] and lines[1] ~= "" then
+		vim.api.nvim_buf_add_highlight(explorer_buf, ns_id, "EnhanceExplorerTitle", 0, 0, -1)
+	end
+
 	for line_num, line in ipairs(lines) do
 		local pin_icon = line:find('󰐃', 1, true)
 		if pin_icon then
@@ -1339,7 +1344,7 @@ local function apply_status_highlights()
 		icon_start, icon_end = line:find(buffer_item_icon, 1, true)
 		if icon_start then
 			-- Check if this buffer has an arrow (indicates it has results)
-			local has_arrow = line:find("▸") or line:find("▾")
+			local has_arrow = line:find("▶") or line:find("▼")
 			if has_arrow and has_arrow < icon_start then
 				-- Buffer with results - orange (Level 3 treatment)
 				vim.api.nvim_buf_add_highlight(
@@ -3563,6 +3568,31 @@ local function handle_enter(line_num)
 end
 
 ---Start enhance workspace (creates initial layout)
+---Open the explorer drawer on the left: fixed width, no wrapping, no split separator (review.nvim's panel look)
+local function open_explorer_window()
+	local width = 35 -- TODO: Make configurable
+	vim.cmd("topleft vsplit")
+	explorer_win = vim.api.nvim_get_current_win()
+	vim.api.nvim_win_set_buf(explorer_win, explorer_buf)
+	vim.api.nvim_win_set_width(explorer_win, width)
+	for option, value in pairs({
+		number = false,
+		relativenumber = false,
+		signcolumn = "no",
+		foldcolumn = "0",
+		cursorline = true,
+		wrap = false,
+		list = false,
+		spell = false,
+		winfixwidth = true, -- <C-w>= leaves the drawer alone
+		-- no visible split line between the drawer and the editor
+		fillchars = "vert: ,vertleft: ,vertright: ,verthoriz: ,eob: ",
+		winhighlight = "WinSeparator:Normal",
+	}) do
+		vim.wo[explorer_win][option] = value
+	end
+end
+
 function M.start()
 	-- If workspace already initialized, do nothing
 	if workspace_initialized then
@@ -3805,19 +3835,7 @@ function M.start()
 		end, { buffer = explorer_buf, desc = "Rename saved query" })
 	end
 
-	-- Create window (left drawer, full height)
-	local width = 35 -- TODO: Make configurable
-	vim.cmd("topleft vsplit")
-	explorer_win = vim.api.nvim_get_current_win()
-	vim.api.nvim_win_set_buf(explorer_win, explorer_buf)
-	vim.api.nvim_win_set_width(explorer_win, width)
-
-	-- Window options
-	vim.wo[explorer_win].number = false
-	vim.wo[explorer_win].relativenumber = false
-	vim.wo[explorer_win].signcolumn = "no"
-	vim.wo[explorer_win].foldcolumn = "0"
-	vim.wo[explorer_win].cursorline = true
+	open_explorer_window()
 
 	-- Build content AFTER window is created
 	refresh_explorer()
@@ -4102,19 +4120,7 @@ function M.open()
 		return
 	end
 
-	-- Create window (left drawer, full height)
-	local width = 35 -- TODO: Make configurable
-	vim.cmd("topleft vsplit")
-	explorer_win = vim.api.nvim_get_current_win()
-	vim.api.nvim_win_set_buf(explorer_win, explorer_buf)
-	vim.api.nvim_win_set_width(explorer_win, width)
-
-	-- Window options
-	vim.wo[explorer_win].number = false
-	vim.wo[explorer_win].relativenumber = false
-	vim.wo[explorer_win].signcolumn = "no"
-	vim.wo[explorer_win].foldcolumn = "0"
-	vim.wo[explorer_win].cursorline = true
+	open_explorer_window()
 
 	-- Refresh content
 	refresh_explorer()

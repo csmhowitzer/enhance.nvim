@@ -689,7 +689,7 @@ require("enhance").setup({
 | `EnhanceNull`, `EnhanceJsonCell` (italic), `EnhanceNumberCell`, `EnhanceDateCell` | result cells | `Type`, `Operator`, `Number`, `Statement` |
 | `EnhanceError` | query errors | `DiagnosticError` |
 | `EnhanceJsonBorder` / `Title` / `Footer` | JSON viewer | `Type` / `String` / `Operator` |
-| `EnhanceConnected`, `EnhanceDisconnected`, `EnhanceCount` | explorer status and counts | `DiagnosticOk`, `Comment`, `Comment` |
+| `EnhanceExplorerTitle`, `EnhanceConnected`, `EnhanceDisconnected`, `EnhanceCount` | explorer header, status and counts | `Title`, `DiagnosticOk`, `Comment`, `Comment` |
 | `EnhanceIconYellow` / `Blue` / `Cyan` / `Orange` / `Purple` | explorer icons | `Type` / `Function` / `Operator` / `Number` / `Statement` |
 | `EnhanceDeleteBorder`, `EnhanceDeleteTitle` | delete confirmation | `DiagnosticWarn`, `DiagnosticError` |
 | `EnhanceLandingTitle` / `Subtitle` / `Bar` / `Icon` | welcome page | `Title` / `Comment` / `String` / `Special` |

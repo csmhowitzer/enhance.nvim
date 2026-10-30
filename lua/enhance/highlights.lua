@@ -73,6 +73,7 @@ function M.defaults()
     EnhanceJsonTitle = { fg = green, bold = true },
     EnhanceJsonFooter = { fg = sky, italic = false },
     -- explorer
+    EnhanceExplorerTitle = { fg = fg('Title') or blue, bold = true },
     EnhanceConnected = { fg = ok, bold = true, italic = false },
     EnhanceDisconnected = { fg = muted, italic = false }, -- not connected isn't an error
     EnhanceCount = { fg = muted, italic = false },

@@ -49,11 +49,11 @@ describe("enhance.explorer parsing", function()
   
   describe("is_arrow", function()
     it("should recognize collapsed arrow", function()
-      assert.is_true(explorer._is_arrow("▸"))
+      assert.is_true(explorer._is_arrow("▶"))
     end)
     
     it("should recognize expanded arrow", function()
-      assert.is_true(explorer._is_arrow("▾"))
+      assert.is_true(explorer._is_arrow("▼"))
     end)
     
     it("should reject non-arrows", function()
@@ -73,7 +73,7 @@ describe("enhance.explorer parsing", function()
     end)
     
     it("should reject non-status symbols", function()
-      assert.is_false(explorer._is_status("▸"))
+      assert.is_false(explorer._is_status("▶"))
       assert.is_false(explorer._is_status("test"))
     end)
   end)
@@ -92,7 +92,7 @@ describe("enhance.explorer parsing", function()
   
   describe("parse_line - connections", function()
     it("should parse disconnected connection with spaces in name", function()
-      local line = "✗ ▸ 🐘 PostgreSQL_Test"
+      local line = "✗ ▶ 🐘 PostgreSQL_Test"
       local info = explorer._parse_line(line, 3)
       
       assert.is_table(info)
@@ -101,7 +101,7 @@ describe("enhance.explorer parsing", function()
     end)
     
     it("should parse connected connection", function()
-      local line = "✓ ▾ 󰆼 example.db"
+      local line = "✓ ▼ 󰆼 example.db"
       local info = explorer._parse_line(line, 3)
       
       assert.is_table(info)
@@ -110,7 +110,7 @@ describe("enhance.explorer parsing", function()
     end)
     
     it("should parse connection with SQLite Test name", function()
-      local line = "✗ ▸ 󰆼 SQLite_Test"
+      local line = "✗ ▶ 󰆼 SQLite_Test"
       local info = explorer._parse_line(line, 3)
       
       assert.is_table(info)
@@ -133,7 +133,7 @@ describe("enhance.explorer parsing", function()
       local buffer_item_icon = explorer._get_node_icon("buffer_item")
 
       -- Buffer WITH results: 8 spaces + arrow + icon + name
-      local line_with_results = string.format("        ▸ %s  temp_query.sql", buffer_item_icon)
+      local line_with_results = string.format("        ▶ %s  temp_query.sql", buffer_item_icon)
       local indent_with = line_with_results:match("^(%s*)")
 
       -- Buffer WITHOUT results: 8 spaces + icon + name

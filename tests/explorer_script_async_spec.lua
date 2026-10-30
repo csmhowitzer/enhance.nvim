@@ -46,9 +46,9 @@ describe('explorer metadata script responsiveness', function()
     connections.setup({ conn })
     explorer.start()
     local buf = vim.api.nvim_create_buf(false, true)
-    local lines = { 'Database Explorer', '', '✗ ▾ 󰆼 ' .. conn.name,
-      '    ▾ ' .. icon .. '  ' .. section .. ' (1)',
-      '      ▾ ' .. icon .. '  ' .. object,
+    local lines = { 'Database Explorer', '', '✗ ▼ 󰆼 ' .. conn.name,
+      '    ▼ ' .. icon .. '  ' .. section .. ' (1)',
+      '      ▼ ' .. icon .. '  ' .. object,
       '          󰓫  ' .. action }
     vim.api.nvim_buf_set_lines(buf, 0, -1, false, lines)
     explorer._set_explorer_buf(buf)

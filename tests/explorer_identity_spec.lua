@@ -82,13 +82,13 @@ describe('explorer schema-qualified object identity', function()
     local rows = {
       'Database Explorer',
       '',
-      '✗ ▾ 󰆼 C06',
-      '    ▾ 󰓱  Tables (2)',
-      '      ▾ 󰓫  [dbo].[Artists]',
+      '✗ ▼ 󰆼 C06',
+      '    ▼ 󰓱  Tables (2)',
+      '      ▼ 󰓫  [dbo].[Artists]',
       '          󰆼  DROP Table',
-      '      ▾ 󰓫  [archive].[Artists]',
+      '      ▼ 󰓫  [archive].[Artists]',
       '          󰆼  DROP Table',
-      '      ▾ 󰓫  [odd].[Tables]',
+      '      ▼ 󰓫  [odd].[Tables]',
       '          󰆼  DELETE Records',
     }
     vim.api.nvim_buf_set_lines(buf, 0, -1, false, rows)

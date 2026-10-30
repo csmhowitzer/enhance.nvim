@@ -28,7 +28,7 @@ local M = {}
 
 ---@class StatusLineConfig
 ---@field enabled boolean Enable status line display (default: true)
----@field position string Position of status line: 'winbar' | 'top' | 'bottom' | 'none' (default: 'winbar')
+---@field position string Position of status line: 'top' | 'bottom' | 'winbar' | 'none' (default: 'top')
 ---@field highlights StatusLineHighlights Highlight groups for different parts of status line
 
 ---Get default configuration
@@ -64,7 +64,7 @@ function M.defaults()
     },
     status_line = {
       enabled = true,
-      position = "winbar",  -- 'winbar' (the results window's bar) | 'top' | 'bottom' (buffer lines) | 'none'
+      position = "top",  -- 'top' | 'bottom' (lines in the results buffer) | 'winbar' (the results window's bar) | 'none'
       highlights = {
         label = "EnhanceStatusLabel",
         value = "EnhanceStatusValue",

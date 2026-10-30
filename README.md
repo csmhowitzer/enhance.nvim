@@ -195,7 +195,7 @@ require("enhance").setup({
 | `ui.show_query_time` | boolean | `true` | Show query execution time |
 | `ui.dashboard.card_border` | string | `"EnhanceDashboardBorder"` | Highlight group for database dashboard card borders (defaults to scratch-manager's DB green `#a6d189`) |
 | `status_line.enabled` | boolean | `true` | Enable status line in results |
-| `status_line.position` | string | `"winbar"` | Where the results status (rows, time, connection) goes: `"winbar"` (the results window's bar, so it never scrolls away or gets copied with the data), `"top"` / `"bottom"` (lines in the results buffer), `"none"` |
+| `status_line.position` | string | `"top"` | Where the results status (rows, time, connection) goes: `"top"` / `"bottom"` (lines in the results buffer), `"winbar"` (the results window's bar: never scrolls away or gets copied with the data), `"none"` |
 
 ### Connection Format
 
@@ -330,7 +330,7 @@ enhance.nvim uses a standard database URL connection string and a name property 
 4. **Write**: Write your SQL query in the editor
 5. **Execute**: Press `<F5>` to execute (normal mode: entire buffer, visual mode: selection)
 6. **View**: While the query runs, its window's bar shows `Running on <connection> … 1.2s`; results then
-   appear in the bottom window, with rows, time and connection in that window's bar
+   appear in the bottom window, with rows, time and connection above them
 7. **Save**: Use `:w` to save query (prompts for filename)
 8. **Manage**: Use explorer to view buffers, saved queries, and tables
 
@@ -714,7 +714,7 @@ require("enhance").setup({
 require("enhance").setup({
   status_line = {
     enabled = true,
-    position = "winbar",  -- "winbar", "top", "bottom", or "none"
+    position = "top",  -- "top", "bottom", "winbar", or "none"
     highlights = {
       label = "EnhanceStatusLabel",
       value = "EnhanceStatusValue",

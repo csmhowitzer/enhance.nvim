@@ -21,7 +21,11 @@ describe('results window bar', function()
     return buf
   end
 
-  it('shows the status in the results window bar, not in the buffer', function()
+  it('with position = winbar, shows the status in the results window bar, not in the buffer', function()
+    local config = require('enhance').config
+    local saved_position = config.status_line and config.status_line.position
+    config.status_line = config.status_line or { enabled = true, highlights = {} }
+    config.status_line.position = 'winbar'
     local buf = show({ execution_time = 12.5, row_count = 1, connection_name = 'Dev', db_type = 'sqlite',
       timestamp = '12:00:00' })
     local text = table.concat(vim.api.nvim_buf_get_lines(buf, 0, -1, false), '\n')
@@ -37,6 +41,7 @@ describe('results window bar', function()
     -- another buffer in that window: the bar goes
     vim.api.nvim_win_set_buf(0, vim.api.nvim_create_buf(false, true))
     assert.equals('', vim.api.nvim_get_option_value('winbar', { scope = 'local', win = 0 }))
+    config.status_line.position = saved_position
   end)
 
   it('shows Running on <connection> with the elapsed time, then restores the window bar', function()

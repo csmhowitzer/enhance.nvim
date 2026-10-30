@@ -58,6 +58,13 @@ function M.defaults()
     db = 0xa6d189, sky = 0x74c7ec, blue = 0x89b4fa, gold = 0xF7DC6F, yellow = 0xf9e2af, peach = 0xfab387,
     selected = 0x45475a,
   }
+  -- object-type colours, after the code-syntax tiers (table ~ class yellow, view ~ interface flamingo,
+  -- procedure ~ method peach, function ~ extension method sapphire); never the reserved kind colours
+  -- (purple = code, green = database identity, red = review)
+  local types = {
+    table = 0xf9e2af, temp_table = 0xf5e0dc, view = 0xf2cdcd, procedure = 0xfab387, func = 0x74c7ec,
+    query = 0x89dceb, saved_query = 0x94e2d5, result = 0xF7DC6F,
+  }
   local counter = fg('Comment') or 0x6c7086
 
   return {
@@ -86,12 +93,27 @@ function M.defaults()
     EnhanceExplorerBorder = { fg = scratch.db, bold = true },
     EnhanceExplorerTitle = { fg = scratch.db, bold = true },
     EnhanceExplorerHint = { fg = scratch.sky, bold = true, italic = true },
-    EnhanceExplorerConnection = { fg = scratch.db }, -- database icon
-    EnhanceExplorerFolder = { fg = scratch.blue },
-    EnhanceExplorerItem = { fg = muted, italic = false }, -- a table, view, saved query…
-    EnhanceExplorerAction = { fg = scratch.peach }, -- Columns, CREATE, DROP…, buffers with results
-    EnhanceExplorerResult = { fg = scratch.yellow },
+    EnhanceExplorerFolder = { fg = scratch.blue }, -- top-level folders (Tables, Views, Saved Queries…)
     EnhanceExplorerPin = { fg = scratch.gold },
+    -- database icons per engine, like brand colours
+    EnhanceEngineSqlServer = { fg = scratch.peach },
+    EnhanceEnginePostgres = { fg = scratch.sky },
+    EnhanceEngineMySQL = { fg = scratch.yellow },
+    EnhanceEngineSQLite = { fg = 0x89dceb },
+    EnhanceEngineOther = { fg = scratch.gold },
+    -- object types (explorer from the second level down, table-dashboard references)
+    EnhanceTypeTable = { fg = types.table },
+    EnhanceTypeTempTable = { fg = types.temp_table },
+    EnhanceTypeView = { fg = types.view },
+    EnhanceTypeProcedure = { fg = types.procedure },
+    EnhanceTypeFunction = { fg = types.func },
+    EnhanceTypeQuery = { fg = types.query }, -- query buffers
+    EnhanceTypeSavedQuery = { fg = types.saved_query },
+    EnhanceTypeResult = { fg = types.result },
+    -- actions, by what they do
+    EnhanceActionInspect = { fg = 0x89dceb }, -- Columns, List, Keys, Indexes, Parameters, Dashboard
+    EnhanceActionScript = { fg = scratch.peach }, -- CREATE, ALTER, UPDATE template, EXECUTE
+    EnhanceActionDestructive = { fg = 0xeba0ac }, -- DROP, DELETE Records
     EnhanceConnected = { fg = ok, bold = true, italic = false },
     EnhanceDisconnected = { fg = muted, italic = false }, -- not connected isn't an error
     EnhanceCount = { fg = counter, italic = true },
@@ -105,8 +127,8 @@ function M.defaults()
     EnhanceLandingIcon = { fg = scratch.sky },
     EnhanceDashboardBorder = { fg = scratch.db, bold = true },
     EnhanceDashboardTableBorder = { fg = scratch.db, bold = true },
-    EnhanceDashboardCategory = { fg = scratch.db, bold = true },
-    EnhanceDashboardLabel = { fg = scratch.sky },
+    EnhanceDashboardCategory = { fg = scratch.peach, bold = true }, -- section headers
+    EnhanceDashboardLabel = { fg = scratch.gold }, -- card titles
     EnhanceDashboardHint = { fg = scratch.sky, italic = true },
     EnhanceDashboardMetaDescription = { fg = muted, italic = false },
     EnhanceDashboardReferenceSelected = { bg = scratch.selected },

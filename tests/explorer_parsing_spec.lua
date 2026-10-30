@@ -149,19 +149,21 @@ describe('explorer colours', function()
   end
 
   it('colours the status mark, the database icon and the count separately', function()
-    assert.same({ '✗=EnhanceDisconnected', '󰘐=EnhanceExplorerConnection' },
-      groups('✗ ▶ 󰘐 AcculynxDB-Dev', { type = 'connection', conn_name = 'AcculynxDB-Dev' }))
-    assert.same({ '✓=EnhanceConnected', '\u{E7C4}=EnhanceExplorerConnection' },
-      groups('✓ ▼ \u{E7C4} example.db', { type = 'connection', conn_name = 'example.db' }))
+    assert.same({ '✗=EnhanceDisconnected', '󰘐=EnhanceEngineSqlServer' },
+      groups('✗ ▶ 󰘐 AcculynxDB-Dev', { type = 'connection', conn_name = 'AcculynxDB-Dev', db_type = 'sqlserver' }))
+    assert.same({ '✓=EnhanceConnected', '\u{E7C4}=EnhanceEngineSQLite' },
+      groups('✓ ▼ \u{E7C4} example.db', { type = 'connection', conn_name = 'example.db', db_type = 'sqlite' }))
     assert.same({ '󰓱=EnhanceExplorerFolder', '(41)=EnhanceCount' },
       groups('    ▶ 󰓱  Tables (41)', { type = 'tables', conn_name = 'x' }))
   end)
 
   it('colours items, actions, results and pins by node type, not by their text', function()
-    assert.same({ '󰓫=EnhanceExplorerItem' }, groups('      ▶ 󰓫  Playlist', { type = 'table', table_name = 'Playlist' }))
-    assert.same({ '󰓫=EnhanceExplorerAction' }, groups('          󰓫  Columns', { type = 'table_columns' }))
-    assert.same({ '󰙮=EnhanceExplorerResult' }, groups('          󰙮  Results (12:00:00)', { type = 'result_item' }))
-    assert.same({ '󰓫=EnhanceExplorerItem', '󰐃=EnhanceExplorerPin' },
+    assert.same({ '󰓫=EnhanceTypeTable' }, groups('      ▶ 󰓫  Playlist', { type = 'table', table_name = 'Playlist' }))
+    assert.same({ '󰓫=EnhanceActionInspect' }, groups('          󰓫  Columns', { type = 'table_columns' }))
+    assert.same({ '󰓫=EnhanceActionScript' }, groups('          󰓫  CREATE Table', { type = 'table_create' }))
+    assert.same({ '󰓫=EnhanceActionDestructive' }, groups('          󰓫  DROP Table', { type = 'table_drop' }))
+    assert.same({ '󰙮=EnhanceTypeResult' }, groups('          󰙮  Results (12:00:00)', { type = 'result_item' }))
+    assert.same({ '󰓫=EnhanceTypeTable', '󰐃=EnhanceExplorerPin' },
       groups('      ▶ 󰓫  Artists 󰐃', { type = 'table', table_name = 'Artists' }))
   end)
 end)

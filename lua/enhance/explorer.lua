@@ -942,7 +942,7 @@ local function build_explorer_content()
 
 		-- Connection line: status, expand arrow, db icon, name (normalized - spaces to underscores)
 		add(string.format("%s %s %s %s", status_icon, expand_icon, icon, conn.name),
-			{ type = "connection", conn_name = conn.name })
+			{ type = "connection", conn_name = conn.name, db_type = conn.type })
 
 		-- Expanded content
 		if is_expanded then
@@ -1195,15 +1195,35 @@ local function build_explorer_content()
 	return lines, rows, spans
 end
 
----Icon colour per node type: connections and folders (structure), items (muted), actions, results
+---Icon colour per node type: top-level folders blue; from the second level down by object type, and
+---actions by what they do (inspect / generate a script / destructive)
 local ICON_GROUP = {
-	connection = "EnhanceExplorerConnection",
 	new_query = "EnhanceExplorerFolder", dashboard = "EnhanceExplorerFolder", buffers = "EnhanceExplorerFolder",
 	saved = "EnhanceExplorerFolder", tables = "EnhanceExplorerFolder", temp_tables = "EnhanceExplorerFolder",
 	views = "EnhanceExplorerFolder", procedures = "EnhanceExplorerFolder", functions = "EnhanceExplorerFolder",
-	table = "EnhanceExplorerItem", temp_table = "EnhanceExplorerItem", view = "EnhanceExplorerItem",
-	procedure = "EnhanceExplorerItem", ["function"] = "EnhanceExplorerItem", saved_query_item = "EnhanceExplorerItem",
-	buffer_item = "EnhanceExplorerItem", result_item = "EnhanceExplorerResult",
+	table = "EnhanceTypeTable", temp_table = "EnhanceTypeTempTable", view = "EnhanceTypeView",
+	procedure = "EnhanceTypeProcedure", ["function"] = "EnhanceTypeFunction",
+	buffer_item = "EnhanceTypeQuery", saved_query_item = "EnhanceTypeSavedQuery", result_item = "EnhanceTypeResult",
+	-- inspect
+	table_dashboard = "EnhanceActionInspect", table_columns = "EnhanceActionInspect", table_list = "EnhanceActionInspect",
+	table_pks = "EnhanceActionInspect", table_fks = "EnhanceActionInspect", table_indexes = "EnhanceActionInspect",
+	temp_columns = "EnhanceActionInspect", temp_list = "EnhanceActionInspect", view_list = "EnhanceActionInspect",
+	proc_params = "EnhanceActionInspect", func_params = "EnhanceActionInspect",
+	-- generate a script
+	table_create = "EnhanceActionScript", table_update = "EnhanceActionScript", temp_create = "EnhanceActionScript",
+	view_alter = "EnhanceActionScript", view_create = "EnhanceActionScript", proc_execute = "EnhanceActionScript",
+	proc_alter = "EnhanceActionScript", func_execute = "EnhanceActionScript", func_alter = "EnhanceActionScript",
+	-- destructive
+	table_drop = "EnhanceActionDestructive", table_delete_records = "EnhanceActionDestructive",
+	temp_drop = "EnhanceActionDestructive", view_drop = "EnhanceActionDestructive",
+	proc_drop = "EnhanceActionDestructive", func_drop = "EnhanceActionDestructive",
+}
+
+---Database icon colour per engine
+local ENGINE_GROUP = {
+	sqlserver = "EnhanceEngineSqlServer", mssql = "EnhanceEngineSqlServer", tsql = "EnhanceEngineSqlServer",
+	postgres = "EnhanceEnginePostgres", postgresql = "EnhanceEnginePostgres",
+	mysql = "EnhanceEngineMySQL", mariadb = "EnhanceEngineMySQL", sqlite = "EnhanceEngineSQLite",
 }
 
 ---Colour spans of one explorer line, from the node it shows: { start_col, end_col, group } (0-based)
@@ -1231,10 +1251,8 @@ line_spans = function(line, node)
 	if arrow then col = col + #arrow + 1 end
 	local icon = line:sub(col + 1):match("^(%S+)")
 	local group = ICON_GROUP[node.type]
-	if node.type == "buffer_item" and node.has_results then
-		group = "EnhanceExplorerAction"
-	elseif not group and node.type ~= "table_pin" then
-		group = "EnhanceExplorerAction" -- actions under a table, view, procedure or function
+	if node.type == "connection" then
+		group = ENGINE_GROUP[(node.db_type or ""):lower():gsub("[%s%-_]", "")] or "EnhanceEngineOther"
 	end
 	if icon and group then table.insert(out, { col, col + #icon, group }) end
 	local count_start, count_end = line:find("%(%d+%)$")

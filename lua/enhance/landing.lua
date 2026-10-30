@@ -44,6 +44,11 @@ end
 local reference_icons = {
   View = '󰒉', Procedure = '󰊢', Function = '󰡱', ['Saved Query'] = '',
 }
+-- reference icons coloured by object type, as in the explorer
+local reference_groups = {
+  View = 'EnhanceTypeView', Procedure = 'EnhanceTypeProcedure', Function = 'EnhanceTypeFunction',
+  ['Saved Query'] = 'EnhanceTypeSavedQuery', Table = 'EnhanceTypeTable',
+}
 
 local sql_keywords = {
   CREATE = true, TABLE = true, PRIMARY = true, KEY = true, FOREIGN = true,
@@ -701,7 +706,8 @@ function M.show_table_dashboard(win, connection, name, state, open_reference, re
       if start then
         local col = start - 1 + #'│  '
         ref_lines[i] = { reference = ref, first = col, last = col + #icon + #'  ' + #ref.name }
-        vim.api.nvim_buf_add_highlight(buf, namespace, 'EnhanceLandingIcon', i - 1, col, col + #icon)
+        vim.api.nvim_buf_add_highlight(buf, namespace, reference_groups[ref.kind] or 'EnhanceLandingIcon',
+          i - 1, col, col + #icon)
         next_ref = next_ref + 1
       end
     end

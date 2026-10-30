@@ -699,11 +699,14 @@ require("enhance").setup({
 | `EnhanceError` | query errors | `DiagnosticError` |
 | `EnhanceJsonBorder` / `Title` / `Footer` | JSON viewer | green `#a6d189` bold / sky bold / sky bold italic |
 | `EnhanceExplorerBorder`, `EnhanceExplorerTitle`, `EnhanceExplorerHint` | explorer frame, header, key hint | green `#a6d189` bold, green bold, sky bold italic |
-| `EnhanceExplorerConnection` / `Folder` / `Item` / `Action` / `Result` / `Pin` | explorer icons: databases, folders, items, actions (Columns, CREATE…), results, pins | green / blue `#89b4fa` / `Comment` / peach `#fab387` / yellow `#f9e2af` / gold `#F7DC6F` |
+| `EnhanceExplorerFolder`, `EnhanceExplorerPin` | explorer top-level folders, pins | blue `#89b4fa`, gold `#F7DC6F` |
+| `EnhanceEngineSqlServer` / `Postgres` / `MySQL` / `SQLite` / `Other` | database icons per engine | peach / sapphire / yellow / sky / gold |
+| `EnhanceTypeTable` / `TempTable` / `View` / `Procedure` / `Function` / `Query` / `SavedQuery` / `Result` | object icons (explorer from the second level, table-dashboard references) | yellow / rosewater / flamingo / peach / sapphire / sky / teal / gold |
+| `EnhanceActionInspect` / `Script` / `Destructive` | explorer actions: Columns, List, Keys…; CREATE, ALTER, EXECUTE…; DROP, DELETE Records | sky / peach / maroon `#eba0ac` |
 | `EnhanceConnected`, `EnhanceDisconnected`, `EnhanceCount` | explorer status and counts | `DiagnosticOk`, `Comment`, `Comment` italic |
 | `EnhanceDeleteBorder`, `EnhanceDeleteTitle` | delete confirmation | `DiagnosticWarn`, `DiagnosticError` |
 | `EnhanceLandingTitle` / `Subtitle` / `Bar` / `Icon` | welcome page | sky bold / `Comment` / green / sky |
-| `EnhanceDashboard*` (`Border`, `TableBorder`, `Category`, `Label`, `Hint`, `MetaDescription`, `ReferenceSelected`) | dashboards | green bold, green bold, green bold, sky, sky italic, `Comment`, `#45475a` |
+| `EnhanceDashboard*` (`Border`, `TableBorder`, `Category`, `Label`, `Hint`, `MetaDescription`, `ReferenceSelected`) | dashboards | green bold, green bold, peach bold (section headers), gold (card titles), sky italic, `Comment`, `#45475a` |
 
 **Configure highlight groups in setup:**
 

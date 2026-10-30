@@ -17,7 +17,7 @@ describe('enhance.highlights', function()
     for name in pairs(highlights.defaults()) do vim.api.nvim_set_hl(0, name, {}) end
     highlights.setup()
     assert.equals(0x123456, get('EnhanceNumberCell').fg)
-    assert.equals(0x654321, get('EnhanceExplorerItem').fg)
+    assert.equals(0x654321, get('EnhanceCount').fg)
     vim.api.nvim_set_hl(0, 'Number', {})
     vim.api.nvim_set_hl(0, 'Comment', {})
   end)
@@ -31,7 +31,7 @@ describe('enhance.highlights', function()
     table.sort(italic)
     assert.same({ 'EnhanceCount', 'EnhanceDashboardHint', 'EnhanceExplorerHint', 'EnhanceJsonCell',
       'EnhanceJsonFooter', 'EnhanceNull' }, italic)
-    for _, row in ipairs({ 'EnhanceExplorerItem', 'EnhanceExplorerFolder', 'EnhanceExplorerTitle',
+    for _, row in ipairs({ 'EnhanceTypeTable', 'EnhanceExplorerFolder', 'EnhanceExplorerTitle',
       'EnhanceDisconnected' }) do
       assert.is_falsy(highlights.defaults()[row].italic, row)
     end

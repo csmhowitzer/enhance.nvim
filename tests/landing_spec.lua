@@ -208,9 +208,8 @@ describe('enhance landing page', function()
     end
     assert.is_true(colored('╭', 'EnhanceDashboardBorder'))
     require('enhance').setup_highlights()
-    -- borrowed from the colour scheme's float border (Function, then Catppuccin blue, as fallbacks)
-    local hl = function(name) return vim.api.nvim_get_hl(0, { name = name, link = false }).fg end
-    assert.equals(hl('FloatBorder') or hl('Function') or 0x89b4fa,
+    -- scratch-manager's DB green, so database UI matches its DB pads
+    assert.equals(0xa6d189,
       vim.api.nvim_get_hl(0, { name = 'EnhanceDashboardBorder' }).fg)
   end)
 
@@ -551,8 +550,8 @@ describe('enhance landing page', function()
     assert.is_true(mark_for('<CR> to select', 'EnhanceDashboardHint'))
     assert.is_true(mark_for('yc copy', 'EnhanceDashboardHint'))
     require('enhance').setup_highlights()
-    -- UI chrome is never italic (themes italicise Comment; the description borrows only its colour)
-    assert.is_falsy(vim.api.nvim_get_hl(0, { name = 'EnhanceDashboardHint' }).italic)
+    -- hints are footer-style, italic as in scratch-manager; descriptions borrow only Comment's colour
+    assert.is_true(vim.api.nvim_get_hl(0, { name = 'EnhanceDashboardHint' }).italic)
     local description_hl = vim.api.nvim_get_hl(0, { name = 'EnhanceDashboardMetaDescription' })
     assert.is_falsy(description_hl.italic)
     assert.equals(vim.api.nvim_get_hl(0, { name = 'Comment' }).fg or 0x6c7086, description_hl.fg)

@@ -1190,7 +1190,7 @@ local function build_explorer_content()
 
 	add("")
 	add("<CR> expand · o open · q close")
-	table.insert(spans, { #lines, 0, #lines[#lines], "EnhanceCount" })
+	table.insert(spans, { #lines, 0, #lines[#lines], "EnhanceExplorerHint" })
 
 	return lines, rows, spans
 end

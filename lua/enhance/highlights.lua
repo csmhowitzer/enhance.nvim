@@ -2,8 +2,10 @@
 -- Defaults borrow the colour scheme's colours (the hex values are only fallbacks for themes without
 -- them), are set with `default = true` so a `:highlight` in the user's config wins, and are re-applied
 -- on ColorScheme. `highlights = { Group = { ... } }` in setup() replaces any group outright.
--- UI chrome is never italic (themes often italicise Comment/Diagnostic*); italic is kept only where it
--- marks data: NULL and JSON cells.
+-- Chrome follows scratch-manager's palette (DB green borders and headers, sky titles, blue separators),
+-- so database UI looks the same in both plugins; data colours (cell types, NULL, line numbers,
+-- diagnostics, muted text) follow the theme. Panel rows are never italic; italic marks NULL/JSON cells,
+-- counts and footer-style hints, as in scratch-manager.
 
 local M = {}
 
@@ -51,60 +53,64 @@ function M.defaults()
   local cursor = bg('CursorLine') or 0x313244
 
   local text = fg('Normal')
-  local border = fg('FloatBorder') or blue
-  local title = fg('Title') or blue
+  -- scratch-manager's palette (its default highlights), so database UI looks the same in both plugins:
+  -- DB green borders and headers, sky titles and footers, blue separators and folders
+  local scratch = {
+    db = 0xa6d189, sky = 0x74c7ec, blue = 0x89b4fa, gold = 0xF7DC6F, mauve = 0xcba6f7, peach = 0xfab387,
+    selected = 0x45475a,
+  }
+  local counter = fg('Comment') or 0x6c7086
 
-  -- Calm by default: blue for structure, peach for things you can act on, muted grey for everything
-  -- secondary. Strong colours only where they mean something (status, warnings, data types).
   return {
     -- results status bar (window bar) and the Running… bar
     EnhanceStatusLabel = { fg = muted, italic = false },
     EnhanceStatusValue = { fg = text, bold = true },
-    EnhanceStatusConnection = { fg = blue, bold = true },
+    EnhanceStatusConnection = { fg = scratch.sky, bold = true },
     EnhanceStatusDBType = { fg = muted, italic = false },
     EnhanceStatusTimestamp = { fg = muted, italic = false },
-    EnhanceStatusSeparator = { fg = muted, italic = false },
+    EnhanceStatusSeparator = { fg = scratch.blue, bold = true },
     -- results rows
     EnhanceLineNumber = { fg = fg('LineNr') or muted },
-    EnhanceLineNumberAccent = { fg = blue },
-    EnhanceCursorLine = { bg = cursor },
-    EnhanceCursorLineAccent = { bg = mix(blue, cursor, 0.10) },
+    EnhanceLineNumberAccent = { fg = scratch.sky },
+    EnhanceCursorLine = { bg = scratch.selected },
+    EnhanceCursorLineAccent = { bg = mix(scratch.db, scratch.selected, 0.15) },
     EnhanceNull = { fg = muted, italic = true }, -- italic marks a real NULL, not the text 'NULL'
     EnhanceJsonCell = { fg = sky, italic = true },
     EnhanceNumberCell = { fg = peach },
     EnhanceDateCell = { fg = mauve },
     EnhanceError = { fg = err, bold = true, italic = false },
-    -- JSON viewer
-    EnhanceJsonBorder = { fg = border },
-    EnhanceJsonTitle = { fg = title, bold = true },
-    EnhanceJsonFooter = { fg = muted, italic = false },
-    -- explorer
-    EnhanceExplorerBorder = { fg = border },
-    EnhanceExplorerTitle = { fg = title, bold = true },
-    EnhanceExplorerConnection = { fg = blue }, -- database icon
-    EnhanceExplorerFolder = { fg = blue },
+    -- JSON viewer (a float, like scratch-manager's DB pads)
+    EnhanceJsonBorder = { fg = scratch.db, bold = true },
+    EnhanceJsonTitle = { fg = scratch.sky, bold = true },
+    EnhanceJsonFooter = { fg = scratch.sky, bold = true, italic = true },
+    -- explorer (a list panel, like scratch-manager's picker)
+    EnhanceExplorerBorder = { fg = scratch.db, bold = true },
+    EnhanceExplorerTitle = { fg = scratch.db, bold = true },
+    EnhanceExplorerHint = { fg = scratch.sky, bold = true, italic = true },
+    EnhanceExplorerConnection = { fg = scratch.db }, -- database icon
+    EnhanceExplorerFolder = { fg = scratch.blue },
     EnhanceExplorerItem = { fg = muted, italic = false }, -- a table, view, saved query…
-    EnhanceExplorerAction = { fg = peach }, -- Columns, CREATE, DROP…, buffers with results
-    EnhanceExplorerResult = { fg = mauve },
-    EnhanceExplorerPin = { fg = yellow },
+    EnhanceExplorerAction = { fg = scratch.peach }, -- Columns, CREATE, DROP…, buffers with results
+    EnhanceExplorerResult = { fg = scratch.mauve },
+    EnhanceExplorerPin = { fg = scratch.gold },
     EnhanceConnected = { fg = ok, bold = true, italic = false },
     EnhanceDisconnected = { fg = muted, italic = false }, -- not connected isn't an error
-    EnhanceCount = { fg = muted, italic = false },
+    EnhanceCount = { fg = counter, italic = true },
     -- delete confirmation
     EnhanceDeleteBorder = { fg = warn, bold = true, italic = false },
     EnhanceDeleteTitle = { fg = err, bold = true, italic = false },
     -- landing page and dashboards
-    EnhanceLandingTitle = { fg = title, bold = true },
+    EnhanceLandingTitle = { fg = scratch.sky, bold = true },
     EnhanceLandingSubtitle = { fg = muted, italic = false },
-    EnhanceLandingBar = { fg = green },
-    EnhanceLandingIcon = { fg = blue },
-    EnhanceDashboardBorder = { fg = border },
-    EnhanceDashboardTableBorder = { fg = border },
-    EnhanceDashboardCategory = { fg = title, bold = true },
-    EnhanceDashboardLabel = { fg = blue },
-    EnhanceDashboardHint = { fg = muted, italic = false },
+    EnhanceLandingBar = { fg = scratch.db },
+    EnhanceLandingIcon = { fg = scratch.sky },
+    EnhanceDashboardBorder = { fg = scratch.db, bold = true },
+    EnhanceDashboardTableBorder = { fg = scratch.db, bold = true },
+    EnhanceDashboardCategory = { fg = scratch.db, bold = true },
+    EnhanceDashboardLabel = { fg = scratch.sky },
+    EnhanceDashboardHint = { fg = scratch.sky, italic = true },
     EnhanceDashboardMetaDescription = { fg = muted, italic = false },
-    EnhanceDashboardReferenceSelected = { bg = cursor },
+    EnhanceDashboardReferenceSelected = { bg = scratch.selected },
   }
 end
 

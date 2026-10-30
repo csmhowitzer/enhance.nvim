@@ -6,28 +6,42 @@ describe('enhance.highlights', function()
   local function get(name) return vim.api.nvim_get_hl(0, { name = name }) end
 
   after_each(function()
-    vim.api.nvim_set_hl(0, 'Function', {})
     enhance.config.highlights = {}
     for name in pairs(highlights.defaults()) do vim.api.nvim_set_hl(0, name, {}) end
     enhance.setup_highlights()
   end)
 
-  it('borrows the colour scheme’s colours', function()
-    vim.api.nvim_set_hl(0, 'Function', { fg = 0x123456 })
+  it('borrows the colour scheme for data colours', function()
+    vim.api.nvim_set_hl(0, 'Number', { fg = 0x123456 })
+    vim.api.nvim_set_hl(0, 'Comment', { fg = 0x654321 })
     for name in pairs(highlights.defaults()) do vim.api.nvim_set_hl(0, name, {}) end
     highlights.setup()
-    assert.equals(0x123456, get('EnhanceStatusConnection').fg)
-    assert.equals(0x123456, get('EnhanceExplorerFolder').fg)
+    assert.equals(0x123456, get('EnhanceNumberCell').fg)
+    assert.equals(0x654321, get('EnhanceExplorerItem').fg)
+    vim.api.nvim_set_hl(0, 'Number', {})
+    vim.api.nvim_set_hl(0, 'Comment', {})
   end)
 
-  it('never italicises UI chrome; only NULL and JSON cells are italic', function()
+  it('italicises only data cues and footer-style hints (as scratch-manager), never explorer rows', function()
     highlights.setup()
     local italic = {}
     for name, spec in pairs(highlights.defaults()) do
       if spec.italic then italic[#italic + 1] = name end
     end
     table.sort(italic)
-    assert.same({ 'EnhanceJsonCell', 'EnhanceNull' }, italic)
+    assert.same({ 'EnhanceCount', 'EnhanceDashboardHint', 'EnhanceExplorerHint', 'EnhanceJsonCell',
+      'EnhanceJsonFooter', 'EnhanceNull' }, italic)
+    for _, row in ipairs({ 'EnhanceExplorerItem', 'EnhanceExplorerFolder', 'EnhanceExplorerTitle',
+      'EnhanceDisconnected' }) do
+      assert.is_falsy(highlights.defaults()[row].italic, row)
+    end
+  end)
+
+  it('uses scratch-manager’s palette for the interface', function()
+    local d = highlights.defaults()
+    assert.equals(0xa6d189, d.EnhanceExplorerBorder.fg) -- DB pad border green
+    assert.equals(0x74c7ec, d.EnhanceJsonTitle.fg) -- title sky
+    assert.equals(0x89b4fa, d.EnhanceStatusSeparator.fg) -- separator blue
   end)
 
   it('lets the highlights option replace any group, also after a colour scheme change', function()

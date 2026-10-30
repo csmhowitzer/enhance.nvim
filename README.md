@@ -193,7 +193,7 @@ require("enhance").setup({
 | `syntax.all_sql_files` | boolean | `false` | Also use the T-SQL colours for every other `.sql` file, except buffers tied to another engine |
 | `ui.results_position` | string | `"split"` | Results window position |
 | `ui.show_query_time` | boolean | `true` | Show query execution time |
-| `ui.dashboard.card_border` | string | `"EnhanceDashboardBorder"` | Highlight group for database dashboard card borders (defaults to the theme's float border colour) |
+| `ui.dashboard.card_border` | string | `"EnhanceDashboardBorder"` | Highlight group for database dashboard card borders (defaults to scratch-manager's DB green `#a6d189`) |
 | `status_line.enabled` | boolean | `true` | Enable status line in results |
 | `status_line.position` | string | `"winbar"` | Where the results status (rows, time, connection) goes: `"winbar"` (the results window's bar, so it never scrolls away or gets copied with the data), `"top"` / `"bottom"` (lines in the results buffer), `"none"` |
 
@@ -672,9 +672,11 @@ require('enhance').setup({ syntax = { all_sql_files = true } })
 
 ### Highlight groups
 
-Every colour enhance.nvim draws is an `Enhance*` highlight group. The defaults borrow your colour
-scheme's colours and follow it when it changes, so enhance matches whatever theme you use. Interface text
-is never italic; only NULL and JSON cells are, so a real NULL stands apart from the text `'NULL'`.
+Every colour enhance.nvim draws is an `Enhance*` highlight group. The interface (frames, headers,
+titles, hints, separators, explorer icons) uses [scratch-manager.nvim](https://github.com/csmhowitzer/scratch-manager.nvim)'s
+palette, so database UI looks the same in both: green borders and headers, sky titles and hints, blue
+separators and folders. Data colours (cell types, NULL, line numbers, errors, muted text) follow your colour
+scheme. Explorer rows are never italic; NULL and JSON cells, counts and footer-style hints are.
 
 Replace any group with the `highlights` option (or a `:highlight` command in your own config, which wins
 over the defaults):
@@ -688,20 +690,20 @@ require("enhance").setup({
 })
 ```
 
-| Group | Used for | Default colour from |
+| Group | Used for | Default |
 |---|---|---|
-| `EnhanceStatusLabel` / `Value` / `Connection` / `DBType` / `Timestamp` / `Separator` | results status bar | `Comment` / `Normal` (bold) / `Function` / `Comment` / `Comment` / `Comment` |
-| `EnhanceLineNumber`, `EnhanceLineNumberAccent` | result row numbers, every 5th row | `LineNr`, `Function` |
-| `EnhanceCursorLine`, `EnhanceCursorLineAccent` | current result row | `CursorLine` (accent tinted with `Function`) |
+| `EnhanceStatusLabel` / `Value` / `Connection` / `DBType` / `Timestamp` / `Separator` | results status bar | `Comment` / `Normal` bold / sky `#74c7ec` bold / `Comment` / `Comment` / blue `#89b4fa` bold |
+| `EnhanceLineNumber`, `EnhanceLineNumberAccent` | result row numbers, every 5th row | `LineNr`, sky `#74c7ec` |
+| `EnhanceCursorLine`, `EnhanceCursorLineAccent` | current result row | `#45475a` (accent tinted green) |
 | `EnhanceNull`, `EnhanceJsonCell` (italic), `EnhanceNumberCell`, `EnhanceDateCell` | result cells | `Comment`, `Operator`, `Number`, `Statement` |
 | `EnhanceError` | query errors | `DiagnosticError` |
-| `EnhanceJsonBorder` / `Title` / `Footer` | JSON viewer | `FloatBorder` / `Title` / `Comment` |
-| `EnhanceExplorerBorder`, `EnhanceExplorerTitle` | explorer frame and header | `FloatBorder`, `Title` |
-| `EnhanceExplorerConnection` / `Folder` / `Item` / `Action` / `Result` / `Pin` | explorer icons: databases, folders, items, actions (Columns, CREATE…), results, pins | `Function` / `Function` / `Comment` / `Number` / `Statement` / `Type` |
-| `EnhanceConnected`, `EnhanceDisconnected`, `EnhanceCount` | explorer status and counts | `DiagnosticOk`, `Comment`, `Comment` |
+| `EnhanceJsonBorder` / `Title` / `Footer` | JSON viewer | green `#a6d189` bold / sky bold / sky bold italic |
+| `EnhanceExplorerBorder`, `EnhanceExplorerTitle`, `EnhanceExplorerHint` | explorer frame, header, key hint | green `#a6d189` bold, green bold, sky bold italic |
+| `EnhanceExplorerConnection` / `Folder` / `Item` / `Action` / `Result` / `Pin` | explorer icons: databases, folders, items, actions (Columns, CREATE…), results, pins | green / blue `#89b4fa` / `Comment` / peach `#fab387` / mauve `#cba6f7` / gold `#F7DC6F` |
+| `EnhanceConnected`, `EnhanceDisconnected`, `EnhanceCount` | explorer status and counts | `DiagnosticOk`, `Comment`, `Comment` italic |
 | `EnhanceDeleteBorder`, `EnhanceDeleteTitle` | delete confirmation | `DiagnosticWarn`, `DiagnosticError` |
-| `EnhanceLandingTitle` / `Subtitle` / `Bar` / `Icon` | welcome page | `Title` / `Comment` / `String` / `Function` |
-| `EnhanceDashboard*` (`Border`, `TableBorder`, `Category`, `Label`, `Hint`, `MetaDescription`, `ReferenceSelected`) | dashboards | `FloatBorder`, `FloatBorder`, `Title`, `Function`, `Comment`, `Comment`, `CursorLine` |
+| `EnhanceLandingTitle` / `Subtitle` / `Bar` / `Icon` | welcome page | sky bold / `Comment` / green / sky |
+| `EnhanceDashboard*` (`Border`, `TableBorder`, `Category`, `Label`, `Hint`, `MetaDescription`, `ReferenceSelected`) | dashboards | green bold, green bold, green bold, sky, sky italic, `Comment`, `#45475a` |
 
 **Configure highlight groups in setup:**
 

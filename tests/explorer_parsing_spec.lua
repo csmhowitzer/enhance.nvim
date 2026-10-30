@@ -40,16 +40,32 @@ describe("enhance.explorer parsing", function()
     it("keeps names with underscores (they used to turn into spaces and fail to open)", function()
       require("enhance.connections").setup({ { name = "local_dev", type = "sqlite", path = "/tmp/x.db" } })
       local _, rows = nodes()
-      assert.equals("local_dev", rows[3].conn_name)
-      assert.is_not_nil(require("enhance.connections").get_connection(rows[3].conn_name))
+      local conn = rows[explorer._line_of_type("connection")]
+      assert.equals("local_dev", conn.conn_name)
+      assert.is_not_nil(require("enhance.connections").get_connection(conn.conn_name))
     end)
 
-    it("has no node on header, blank and hint lines", function()
+    it("has no node on the frame, header, blank and hint lines", function()
       local lines, rows = nodes()
-      assert.is_nil(rows[1])
-      assert.is_nil(rows[2])
-      assert.is_nil(rows[#lines])
-      assert.is_nil(rows[#lines - 1])
+      for i, line in ipairs(lines) do
+        local first = vim.fn.strcharpart(line, 0, 1)
+        if line:find("Database Explorer", 1, true) or line:find("<CR> expand", 1, true)
+          or first == "╭" or first == "╰" or line:match("^│%s*│$") then
+          assert.is_nil(rows[i], "line " .. i .. ": " .. line)
+        end
+      end
+    end)
+
+    it("frames every line to the same width, shortening long names with …", function()
+      require("enhance.connections").setup({ { name = string.rep("very_long_connection_name_", 3), type = "sqlite", path = "/tmp/x.db" } })
+      local lines = nodes()
+      local width = vim.fn.strdisplaywidth(lines[1])
+      for _, line in ipairs(lines) do
+        assert.equals(width, vim.fn.strdisplaywidth(line))
+      end
+      assert.equals("╭", vim.fn.strcharpart(lines[1], 0, 1))
+      assert.equals("╰", vim.fn.strcharpart(lines[#lines], 0, 1))
+      assert.is_not_nil(table.concat(lines, "\n"):find("…", 1, true))
     end)
 
     it("names tables from the catalog, so a table called like a folder is still a table", function()
@@ -67,7 +83,7 @@ describe("enhance.explorer parsing", function()
       vim.notify = function() end
       explorer.start()
       explorer._fetch_tables(conn, true)
-      explorer._handle_enter(3)
+      explorer._handle_enter(explorer._line_of_type("connection"))
       local lines = explorer._build_explorer_content()
       for i, line in ipairs(lines) do
         if line:find("Tables (3)", 1, true) then explorer._handle_enter(i) break end

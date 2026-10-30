@@ -399,7 +399,7 @@ describe('enhance landing page', function()
     require('enhance.executor').test_connection = function() return true end
     require('enhance.executor').test_connection_async = function(_, cb) cb(true) end
     explorer.start()
-    explorer._handle_enter(3)
+    explorer._handle_enter(explorer._line_of_type("connection"))
 
     local dashboard = explorer.get_current_editor_buffer()
     local query = vim.api.nvim_create_buf(true, false)
@@ -434,7 +434,7 @@ describe('enhance landing page', function()
     explorer.start()
     -- The tree renders catalog lookups asynchronously; prefill this menu fixture.
     explorer._fetch_tables(conn, true)
-    explorer._handle_enter(3)
+    explorer._handle_enter(explorer._line_of_type("connection"))
     local function line_with(needle)
       for i, line in ipairs(explorer._build_explorer_content()) do
         if line:find(needle, 1, true) then return i end
@@ -649,7 +649,7 @@ describe('enhance landing page', function()
     require('enhance.executor').test_connection_async = function(_, cb) cb(true) end
     explorer.start()
     explorer._fetch_tables(conn, true)
-    explorer._handle_enter(3)
+    explorer._handle_enter(explorer._line_of_type("connection"))
     local function line_with(needle)
       for i, line in ipairs(explorer._build_explorer_content()) do
         if line:find(needle, 1, true) then return i end
@@ -672,12 +672,7 @@ describe('enhance landing page', function()
     local table_data = require('enhance.table_dashboard_data')
     table_data.fetch_create_script = function(_, _, cb) cb('CREATE TABLE [dbo].[Artists] ([Id] int);') end
     table_data.fetch_references = function(_, _, cb) cb({ { kind = 'View', name = 'dbo.ArtistView' } }) end
-    local menu_line
-    for i, line in ipairs(explorer._build_explorer_content()) do
-      if line:find('          ', 1, true) and line:find('Dashboard', 1, true) then
-        menu_line = i; break
-      end
-    end
+    local menu_line = explorer._line_of_type('table_dashboard')
     explorer._handle_enter(menu_line)
     local buf = explorer.get_current_editor_buffer()
     local text = table.concat(vim.api.nvim_buf_get_lines(buf, 0, -1, false), '\n')

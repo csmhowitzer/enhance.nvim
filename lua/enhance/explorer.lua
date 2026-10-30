@@ -78,6 +78,8 @@ local last_results_buf = nil
 ---@type table<integer, table>
 local explorer_rows = {}
 
+local line_spans -- defined with the explorer highlights below
+
 ---The explorer node on a line: { type, conn_name, table_name / view_name / proc_name / func_name /
 ---buffer_name / query_name, ... }
 ---@param line_num integer
@@ -899,17 +901,21 @@ end
 ---Build explorer content lines
 ---@return string[] lines Content lines for explorer buffer
 local function build_explorer_content()
-	local lines, rows = {}, {}
-	---Add a line, and the node it shows (nil for headers, blanks and hints)
+	local lines, rows, spans = {}, {}, {}
+	---Add a line, the node it shows (nil for headers, blanks and hints) and its colours
 	local function add(line, node)
 		table.insert(lines, line)
 		rows[#lines] = node
+		for _, span in ipairs(line_spans(line, node)) do
+			table.insert(spans, { #lines, span[1], span[2], span[3] })
+		end
 	end
 	local connections = require("enhance.connections").get_connections()
 	local current = require("enhance.connections").get_current()
 
 	-- Header
 	add("Database Explorer")
+	table.insert(spans, { 1, 0, #lines[1], "EnhanceExplorerTitle" })
 	add("")
 
 	-- Connections tree
@@ -959,7 +965,7 @@ local function build_explorer_content()
 						local buffer_expanded = expanded[buffer_key]
 						local buffer_arrow = get_arrow_icon(buffer_expanded)
 						add(string.format("        %s %s  %s", buffer_arrow, item_buffer_icon, display_name),
-							{ type = "buffer_item", conn_name = conn.name, buffer_name = display_name })
+							{ type = "buffer_item", conn_name = conn.name, buffer_name = display_name, has_results = true })
 
 						-- Show results child item if buffer is expanded
 						if buffer_expanded then
@@ -1174,344 +1180,116 @@ local function build_explorer_content()
 
 	add("")
 	add("<CR> expand · o open · q close")
+	table.insert(spans, { #lines, 0, #lines[#lines], "EnhanceCount" })
 
-	return lines, rows
+	return lines, rows, spans
 end
 
----Apply syntax highlighting to connection status icons and counts
----@private
-local function apply_status_highlights()
-	if not explorer_buf or not vim.api.nvim_buf_is_valid(explorer_buf) then
-		return
+---Icon colour per node type: folders blue, items cyan, actions orange, results purple
+local ICON_GROUP = {
+	connection = "EnhanceIconYellow",
+	new_query = "EnhanceIconBlue", dashboard = "EnhanceIconBlue", buffers = "EnhanceIconBlue",
+	saved = "EnhanceIconBlue", tables = "EnhanceIconBlue", temp_tables = "EnhanceIconBlue",
+	views = "EnhanceIconBlue", procedures = "EnhanceIconBlue", functions = "EnhanceIconBlue",
+	table = "EnhanceIconCyan", temp_table = "EnhanceIconCyan", view = "EnhanceIconCyan",
+	procedure = "EnhanceIconCyan", ["function"] = "EnhanceIconCyan", saved_query_item = "EnhanceIconCyan",
+	buffer_item = "EnhanceIconCyan", result_item = "EnhanceIconPurple",
+}
+
+---Colour spans of one explorer line, from the node it shows: { start_col, end_col, group } (0-based)
+---@param line string
+---@param node table?
+---@return table[]
+line_spans = function(line, node)
+	local out = {}
+	if not node then return out end
+	-- layout: [indent] [✓|✗ ] [▶|▼ ] icon  name [(count)] [pin]
+	local col = #line:match("^%s*")
+	local status = line:sub(col + 1):match("^([✓✗]) ")
+	if status then
+		table.insert(out, { col, col + #status, status == "✓" and "EnhanceConnected" or "EnhanceDisconnected" })
+		col = col + #status + 1
 	end
-
-	local ns_id = vim.api.nvim_create_namespace("enhance-connection-status")
-	vim.api.nvim_buf_clear_namespace(explorer_buf, ns_id, 0, -1)
-
-	local lines = vim.api.nvim_buf_get_lines(explorer_buf, 0, -1, false)
-
-	-- header line
-	if lines[1] and lines[1] ~= "" then
-		vim.api.nvim_buf_add_highlight(explorer_buf, ns_id, "EnhanceExplorerTitle", 0, 0, -1)
+	local arrow = line:sub(col + 1):match("^([▶▼]) ")
+	if arrow then col = col + #arrow + 1 end
+	local icon = line:sub(col + 1):match("^(%S+)")
+	local group = ICON_GROUP[node.type]
+	if node.type == "buffer_item" and node.has_results then
+		group = "EnhanceIconOrange"
+	elseif not group and node.type ~= "table_pin" then
+		group = "EnhanceIconOrange" -- actions under a table, view, procedure or function
 	end
+	if icon and group then table.insert(out, { col, col + #icon, group }) end
+	local count_start, count_end = line:find("%(%d+%)$")
+	if count_start then table.insert(out, { count_start - 1, count_end, "EnhanceCount" }) end
+	local pin = line:find("󰐃", 1, true)
+	if pin then table.insert(out, { pin - 1, pin - 1 + #"󰐃", "EnhanceIconYellow" }) end
+	return out
+end
 
-	for line_num, line in ipairs(lines) do
-		local pin_icon = line:find('󰐃', 1, true)
-		if pin_icon then
-			vim.api.nvim_buf_add_highlight(explorer_buf, ns_id, 'EnhanceIconYellow', line_num - 1,
-				pin_icon - 1, pin_icon + #'󰐃' - 1)
-		end
-		-- Check for connection status icons at start of line
-		if line:match("^✓") then
-			-- Green checkmark for connected
-			vim.api.nvim_buf_add_highlight(explorer_buf, ns_id, "EnhanceConnected", line_num - 1, 0, 1)
-		elseif line:match("^✗") then
-			-- Red X for disconnected
-			vim.api.nvim_buf_add_highlight(explorer_buf, ns_id, "EnhanceDisconnected", line_num - 1, 0, 1)
-		end
-
-		-- Level 0: DB connection icon (yellow) - connection lines start with ✓ or ✗
-		if line:match("^[✓✗]") then
-			-- Build icon list from get_db_icon to guarantee exact byte matches
-			local seen_icons = {}
-			for _, db_type in ipairs({ "sqlite", "sqlserver", "mysql", "postgresql", "unknown" }) do
-				local db_icon = get_db_icon(db_type)
-				if not seen_icons[db_icon] then
-					seen_icons[db_icon] = true
-					local di_start, di_end = line:find(db_icon, 1, true)
-					if di_start then
-						vim.api.nvim_buf_add_highlight(
-							explorer_buf, ns_id, "EnhanceIconYellow", line_num - 1, di_start - 1, di_end
-						)
-						break
-					end
-				end
+---Draw a rounded frame around the explorer lines (review.nvim's panel look), sized to the window.
+---Rows and spans shift down one line and right past the left edge; long lines end in "…".
+---@param lines string[]
+---@param rows table<integer, table>
+---@param spans table[] { line, start_col, end_col, group }
+---@param width integer
+---@param height integer
+---@return string[] lines
+---@return table<integer, table> rows
+---@return table[] spans
+local function frame(lines, rows, spans, width, height)
+	local inner = math.max(width - 2, 10)
+	local edge = string.rep("─", inner)
+	local side = "│"
+	local out, out_rows, out_spans = { "╭" .. edge .. "╮" }, {}, {}
+	local cut = {} -- line -> byte length kept, for lines shortened with "…"
+	for i, line in ipairs(lines) do
+		local w = vim.fn.strdisplaywidth(line)
+		if w > inner then
+			line = vim.fn.strcharpart(line, 0, inner - 1)
+			while vim.fn.strdisplaywidth(line) > inner - 1 do
+				line = vim.fn.strcharpart(line, 0, vim.fn.strchars(line) - 1)
 			end
+			cut[i] = #line
+			line = line .. "…"
+			w = vim.fn.strdisplaywidth(line)
 		end
-
-		-- Highlight count indicators like "(41)" in red/orange
-		local count_start, count_end = line:find("%(%d+%)")
-		if count_start then
-			vim.api.nvim_buf_add_highlight(
-				explorer_buf,
-				ns_id,
-				"EnhanceCount",
-				line_num - 1,
-				count_start - 1,
-				count_end
-			)
-		end
-
-		-- Find icon positions using string.find for accurate byte positions
-		local icon_start, icon_end
-
-		-- New Query icon: 󰓰
-		icon_start, icon_end = line:find("󰓰")
-		if icon_start and line:match("New Query") then
-			vim.api.nvim_buf_add_highlight(
-				explorer_buf,
-				ns_id,
-				"EnhanceIconBlue",
-				line_num - 1,
-				icon_start - 1,
-				icon_end
-			)
-		end
-		local dashboard_icon = get_node_icon("dashboard")
-		icon_start, icon_end = line:find(dashboard_icon, 1, true)
-		if icon_start and line:match("Dashboard") then
-			vim.api.nvim_buf_add_highlight(
-				explorer_buf, ns_id, "EnhanceIconBlue", line_num - 1, icon_start - 1, icon_end
-			)
-		end
-
-		-- Buffers folder icon (blue)
-		local buffers_folder_icon = get_node_icon("buffer")
-		icon_start, icon_end = line:find(buffers_folder_icon, 1, true)
-		if icon_start and line:match("Buffers") then
-			vim.api.nvim_buf_add_highlight(
-				explorer_buf,
-				ns_id,
-				"EnhanceIconBlue",
-				line_num - 1,
-				icon_start - 1,
-				icon_end
-			)
-		end
-
-		-- Individual buffer icon (cyan for no results, orange for has results)
-		local buffer_item_icon = get_node_icon("buffer_item")
-		icon_start, icon_end = line:find(buffer_item_icon, 1, true)
-		if icon_start then
-			-- Check if this buffer has an arrow (indicates it has results)
-			local has_arrow = line:find("▶") or line:find("▼")
-			if has_arrow and has_arrow < icon_start then
-				-- Buffer with results - orange (Level 3 treatment)
-				vim.api.nvim_buf_add_highlight(
-					explorer_buf,
-					ns_id,
-					"EnhanceIconOrange",
-					line_num - 1,
-					icon_start - 1,
-					icon_end
-				)
-			else
-				-- Buffer without results - cyan (Level 2 item)
-				vim.api.nvim_buf_add_highlight(
-					explorer_buf,
-					ns_id,
-					"EnhanceIconCyan",
-					line_num - 1,
-					icon_start - 1,
-					icon_end
-				)
-			end
-		end
-
-		-- Saved Queries folder icon (blue)
-		local saved_folder_icon = get_node_icon("saved")
-		icon_start, icon_end = line:find(saved_folder_icon, 1, true)
-		if icon_start and line:match("Saved Queries") then
-			vim.api.nvim_buf_add_highlight(
-				explorer_buf,
-				ns_id,
-				"EnhanceIconBlue",
-				line_num - 1,
-				icon_start - 1,
-				icon_end
-			)
-		end
-
-		-- Individual saved query icon (cyan - Level 2 item)
-		local saved_item_icon = get_node_icon("saved_query")
-		icon_start, icon_end = line:find(saved_item_icon, 1, true)
-		if icon_start and not line:match("Saved Queries") then
-			vim.api.nvim_buf_add_highlight(
-				explorer_buf,
-				ns_id,
-				"EnhanceIconCyan",
-				line_num - 1,
-				icon_start - 1,
-				icon_end
-			)
-		end
-
-		-- Tables folder icon: 󰓱
-		icon_start, icon_end = line:find("󰓱")
-		if icon_start and line:match("Tables") then
-			vim.api.nvim_buf_add_highlight(
-				explorer_buf,
-				ns_id,
-				"EnhanceIconBlue",
-				line_num - 1,
-				icon_start - 1,
-				icon_end
-			)
-		end
-
-		-- Individual table icon: 󰓫 (cyan for table/temp_table items, orange for sub-item actions)
-		icon_start, icon_end = line:find("󰓫")
-		if icon_start then
-			-- Orange for Level 3 action sub-items
-			if
-				line:match("Columns")
-				or line:match("[Ll]ist")
-				or line:match("Primary Keys")
-				or line:match("Foreign Keys")
-				or line:match("Indexes")
-				or line:match("CREATE")
-				or line:match("UPDATE Template")
-				or line:match("DROP Table")
-				or line:match("DROP View")
-				or line:match("DROP Procedure")
-				or line:match("DROP Function")
-				or line:match("DELETE Records")
-				or line:match("ALTER")
-				or line:match("EXECUTE")
-				or line:match("Parameters")
-			then
-				vim.api.nvim_buf_add_highlight(
-					explorer_buf,
-					ns_id,
-					"EnhanceIconOrange",
-					line_num - 1,
-					icon_start - 1,
-					icon_end
-				)
-			else
-				-- Cyan for Level 2 individual table/temp_table items
-				vim.api.nvim_buf_add_highlight(
-					explorer_buf,
-					ns_id,
-					"EnhanceIconCyan",
-					line_num - 1,
-					icon_start - 1,
-					icon_end
-				)
-			end
-		end
-
-		-- Views icon: 󰒉 (blue for folder with count, cyan for individual items)
-		icon_start, icon_end = line:find("󰒉")
-		if icon_start then
-			if line:match("%(%d+%)") then
-				-- Folder line (has count) - blue Level 1
-				vim.api.nvim_buf_add_highlight(
-					explorer_buf,
-					ns_id,
-					"EnhanceIconBlue",
-					line_num - 1,
-					icon_start - 1,
-					icon_end
-				)
-			elseif line:match("ALTER") or line:match("CREATE") or line:match("DROP") then
-				-- Action sub-item - orange Level 3
-				vim.api.nvim_buf_add_highlight(
-					explorer_buf,
-					ns_id,
-					"EnhanceIconOrange",
-					line_num - 1,
-					icon_start - 1,
-					icon_end
-				)
-			else
-				-- Individual view item - cyan Level 2
-				vim.api.nvim_buf_add_highlight(
-					explorer_buf,
-					ns_id,
-					"EnhanceIconCyan",
-					line_num - 1,
-					icon_start - 1,
-					icon_end
-				)
-			end
-		end
-
-		-- Procedures icon: 󰊢 (blue for folder with count, cyan for individual items)
-		icon_start, icon_end = line:find("󰊢")
-		if icon_start then
-			if line:match("%(%d+%)") then
-				-- Folder line - blue Level 1
-				vim.api.nvim_buf_add_highlight(
-					explorer_buf,
-					ns_id,
-					"EnhanceIconBlue",
-					line_num - 1,
-					icon_start - 1,
-					icon_end
-				)
-			elseif line:match("Parameters") or line:match("EXECUTE") or line:match("ALTER") then
-				-- Action sub-item - orange Level 3
-				vim.api.nvim_buf_add_highlight(
-					explorer_buf,
-					ns_id,
-					"EnhanceIconOrange",
-					line_num - 1,
-					icon_start - 1,
-					icon_end
-				)
-			else
-				-- Individual procedure item - cyan Level 2
-				vim.api.nvim_buf_add_highlight(
-					explorer_buf,
-					ns_id,
-					"EnhanceIconCyan",
-					line_num - 1,
-					icon_start - 1,
-					icon_end
-				)
-			end
-		end
-
-		-- Functions icon: 󰡱 (blue for folder with count, cyan for individual items)
-		icon_start, icon_end = line:find("󰡱")
-		if icon_start then
-			if line:match("%(%d+%)") then
-				-- Folder line - blue Level 1
-				vim.api.nvim_buf_add_highlight(
-					explorer_buf,
-					ns_id,
-					"EnhanceIconBlue",
-					line_num - 1,
-					icon_start - 1,
-					icon_end
-				)
-			elseif line:match("Parameters") or line:match("EXECUTE") or line:match("ALTER") then
-				-- Action sub-item - orange Level 3
-				vim.api.nvim_buf_add_highlight(
-					explorer_buf,
-					ns_id,
-					"EnhanceIconOrange",
-					line_num - 1,
-					icon_start - 1,
-					icon_end
-				)
-			else
-				-- Individual function item - cyan Level 2
-				vim.api.nvim_buf_add_highlight(
-					explorer_buf,
-					ns_id,
-					"EnhanceIconCyan",
-					line_num - 1,
-					icon_start - 1,
-					icon_end
-				)
-			end
-		end
-
-		-- Result buffer icon: 󰙮 (purple)
-		icon_start, icon_end = line:find("󰙮")
-		if icon_start and line:match("Results") then
-			vim.api.nvim_buf_add_highlight(
-				explorer_buf,
-				ns_id,
-				"EnhanceIconPurple",
-				line_num - 1,
-				icon_start - 1,
-				icon_end
-			)
+		table.insert(out, side .. line .. string.rep(" ", inner - w) .. side)
+		out_rows[#out] = rows[i]
+	end
+	while #out < height - 1 do
+		table.insert(out, side .. string.rep(" ", inner) .. side)
+	end
+	table.insert(out, "╰" .. edge .. "╯")
+	for _, span in ipairs(spans) do
+		local keep = cut[span[1]]
+		if not keep or span[2] < keep then
+			local finish = keep and math.min(span[3], keep) or span[3]
+			table.insert(out_spans, { span[1] + 1, span[2] + #side, finish + #side, span[4] })
 		end
 	end
+	for r = 1, #out do -- the border itself
+		local line = out[r]
+		if line:sub(1, #side) == side then
+			table.insert(out_spans, { r, 0, #side, "FloatBorder" })
+			table.insert(out_spans, { r, #line - #side, #line, "FloatBorder" })
+		else
+			table.insert(out_spans, { r, 0, #line, "FloatBorder" })
+		end
+	end
+	return out, out_rows, out_spans
+end
+
+---The explorer as shown: the tree inside its frame
+---@return string[] lines
+---@return table<integer, table> rows
+---@return table[] spans
+local function render()
+	local width = explorer_win and vim.api.nvim_win_is_valid(explorer_win) and vim.api.nvim_win_get_width(explorer_win) or 35
+	local lines, rows, spans = build_explorer_content()
+	local height = explorer_win and vim.api.nvim_win_is_valid(explorer_win) and vim.api.nvim_win_get_height(explorer_win)
+		or #lines + 2
+	return frame(lines, rows, spans, width, height)
 end
 
 ---Refresh explorer buffer content
@@ -1529,15 +1307,18 @@ refresh_explorer = function()
 		cursor_pos = vim.api.nvim_win_get_cursor(explorer_win)
 	end
 
-	local lines, rows = build_explorer_content()
+	local lines, rows, spans = render()
 	explorer_rows = rows
 
 	vim.bo[explorer_buf].modifiable = true
 	vim.api.nvim_buf_set_lines(explorer_buf, 0, -1, false, lines)
 	vim.bo[explorer_buf].modifiable = false
 
-	-- Apply syntax highlighting to status icons
-	apply_status_highlights()
+	local ns = vim.api.nvim_create_namespace("enhance-connection-status")
+	vim.api.nvim_buf_clear_namespace(explorer_buf, ns, 0, -1)
+	for _, span in ipairs(spans) do
+		vim.api.nvim_buf_set_extmark(explorer_buf, ns, span[1] - 1, span[2], { end_col = span[3], hl_group = span[4] })
+	end
 
 	-- Restore cursor position (Neovim redraws the changed buffer itself; no forced redraw)
 	if cursor_pos and explorer_win and vim.api.nvim_win_is_valid(explorer_win) then
@@ -3423,6 +3204,17 @@ function M.start()
 	})
 
 	-- Set up autocmd to clean up buffer tracking when buffers are deleted
+	-- the frame is sized to the window: redraw when it changes size
+	vim.api.nvim_create_autocmd("WinResized", {
+		group = workspace_autocmd_group,
+		callback = function()
+			if explorer_win and vim.tbl_contains(vim.v.event.windows or {}, explorer_win) then
+				schedule_refresh()
+			end
+		end,
+		desc = "Redraw the enhance.nvim explorer frame at its new size",
+	})
+
 	vim.api.nvim_create_autocmd({ "BufDelete", "BufWipeout" }, {
 		group = workspace_autocmd_group,
 		callback = function(args)
@@ -4336,7 +4128,7 @@ function M._visual_delete()
 end
 
 -- Expose for testing
-M._build_explorer_content = build_explorer_content
+M._build_explorer_content = render -- as shown: framed, so line numbers match the buffer
 M._fetch_tables = fetch_tables
 M._execute_query_for_script = execute_query_for_script
 M._generate_metadata_query = generate_metadata_query
@@ -4388,7 +4180,15 @@ function M.collapse_connection(conn_name)
 	expanded[conn_key] = false
 end
 
-M._build = build_explorer_content
 M._node_at = node_at
+---Test seam: the first line showing a node of this type, as currently rendered
+M._line_of_type = function(kind)
+	local _, rows = render()
+	local best
+	for line, node in pairs(rows) do
+		if node.type == kind and (not best or line < best) then best = line end
+	end
+	return best
+end
 
 return M

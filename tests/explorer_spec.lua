@@ -115,9 +115,10 @@ describe("enhance.explorer", function()
       local lines = explorer._build_explorer_content()
 
       assert.is_table(lines)
-      assert.is_true(#lines >= 2)
-      assert.equals("Database Explorer", lines[1])
-      assert.equals("", lines[2]) -- Separator line
+      assert.is_true(#lines >= 3)
+      assert.equals("╭", vim.fn.strcharpart(lines[1], 0, 1)) -- frame top
+      assert.is_not_nil(lines[2]:find("Database Explorer", 1, true))
+      assert.is_not_nil(lines[3]:match("^│%s+│$")) -- blank line inside the frame
     end)
     
     it("should include connection in content", function()

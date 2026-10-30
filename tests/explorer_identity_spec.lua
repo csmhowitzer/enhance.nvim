@@ -93,7 +93,7 @@ describe('explorer schema-qualified object identity', function()
     vim.notify = function() end
     explorer.start()
     explorer._fetch_tables(conn, true)
-    explorer._handle_enter(3)
+    explorer._handle_enter(explorer._line_of_type("connection"))
     local function line_with(needle)
       for i, line in ipairs((explorer._build_explorer_content())) do
         if line:find(needle, 1, true) then return i end

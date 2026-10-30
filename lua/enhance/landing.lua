@@ -597,6 +597,14 @@ end
 ---@param open_reference fun(reference: table)
 ---@param refresh fun()
 ---@return integer
+---A table name for the block-font title: identifier quoting ([dbo].[Artists], `a`, "a") removed, since
+---the font has no glyphs for it and it isn't part of the name anyway
+---@param name string
+---@return string
+function M.banner_name(name)
+  return (tostring(name):gsub('[%[%]`"]', ''))
+end
+
 function M.show_table_dashboard(win, connection, name, state, open_reference, refresh)
   local width = math.max(24, vim.api.nvim_win_get_width(win) - 4)
   local columns = width >= 112 and 4 or (width >= 52 and 2 or 1)
@@ -650,7 +658,7 @@ function M.show_table_dashboard(win, connection, name, state, open_reference, re
   vim.list_extend(details, reference_panel(ref_body, width))
   local buf = render(win, connection.name .. '  |  TABLE DASHBOARD', details, {
     'r   Refresh', '<CR>   Open', '?   Help',
-  }, true, name, 'EnhanceDashboardTableBorder')
+  }, true, M.banner_name(name), 'EnhanceDashboardTableBorder')
   local lines = vim.api.nvim_buf_get_lines(buf, 0, -1, false)
   local function color(row, col, text, group)
     vim.api.nvim_buf_add_highlight(buf, namespace, group, row - 1, col - 1, col - 1 + #text)

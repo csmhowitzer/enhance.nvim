@@ -353,7 +353,10 @@ function M.display(lines, connection, query_bufnr, metadata)
 
   -- Generate and insert status line if metadata is provided
   local status_highlights = nil
-  if metadata and config.status_line and config.status_line.enabled and config.status_line.position ~= 'none' then
+  -- status lines in the buffer: only for 'top' and 'bottom' ('winbar' shows it in the window bar instead;
+  -- treating it as 'bottom' painted the status colours over the last two result rows)
+  if metadata and config.status_line and config.status_line.enabled
+      and (config.status_line.position == 'top' or config.status_line.position == 'bottom') then
     local status_lines, highlights = generate_status_line(metadata)
     status_highlights = highlights
 

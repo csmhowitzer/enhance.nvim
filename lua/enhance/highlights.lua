@@ -68,27 +68,25 @@ function M.defaults()
   local counter = fg('Comment') or 0x6c7086
 
   return {
-    -- results status bar (window bar) and the Running… bar
-    EnhanceStatusLabel = { fg = muted, italic = false },
-    EnhanceStatusValue = { fg = text, bold = true },
-    EnhanceStatusConnection = { fg = scratch.sky, bold = true },
-    EnhanceStatusDBType = { fg = muted, italic = false },
-    EnhanceStatusTimestamp = { fg = muted, italic = false },
-    EnhanceStatusSeparator = { fg = scratch.blue, bold = true },
-    -- results rows
-    EnhanceLineNumber = { fg = fg('LineNr') or muted },
-    EnhanceLineNumberAccent = { fg = scratch.sky },
-    EnhanceCursorLine = { bg = scratch.selected },
-    EnhanceCursorLineAccent = { bg = mix(scratch.db, scratch.selected, 0.15) },
-    EnhanceNull = { fg = muted, italic = true }, -- italic marks a real NULL, not the text 'NULL'
-    EnhanceJsonCell = { fg = sky, italic = true },
-    EnhanceNumberCell = { fg = peach },
-    EnhanceDateCell = { fg = yellow }, -- purple is reserved for code, not databases
-    EnhanceError = { fg = err, bold = true, italic = false },
-    -- JSON viewer (a float, like scratch-manager's DB pads)
-    EnhanceJsonBorder = { fg = scratch.db, bold = true },
-    EnhanceJsonTitle = { fg = scratch.sky, bold = true },
-    EnhanceJsonFooter = { fg = scratch.sky, bold = true, italic = true },
+    -- results: trunk's original colours (status bar and Running… bar, rows, cells, JSON viewer)
+    EnhanceStatusLabel = { fg = 0x89b4fa, bold = true },
+    EnhanceStatusValue = { fg = 0xa6d189, bold = true },
+    EnhanceStatusConnection = { fg = 0x74c7ec, bold = true },
+    EnhanceStatusDBType = { fg = 0xcba6f7, bold = true },
+    EnhanceStatusTimestamp = { fg = 0xf9e2af },
+    EnhanceStatusSeparator = { fg = 0x6c7086 },
+    EnhanceLineNumber = { fg = 0x6c7086 },
+    EnhanceLineNumberAccent = { fg = 0xcba6f7, bold = true },
+    EnhanceCursorLine = { bg = 0x313244 },
+    EnhanceCursorLineAccent = { bg = 0x3f3144 },
+    EnhanceNull = { fg = 0xf9e2af, italic = true }, -- italic marks a real NULL, not the text 'NULL'
+    EnhanceJsonCell = { fg = 0x74c7ec, italic = true },
+    EnhanceNumberCell = { fg = 0xfab387 },
+    EnhanceDateCell = { fg = 0xcba6f7 },
+    EnhanceError = { fg = 0xf38ba8, bold = true },
+    EnhanceJsonBorder = { fg = 0xf9e2af },
+    EnhanceJsonTitle = { fg = 0xa6d189, bold = true },
+    EnhanceJsonFooter = { fg = 0x74c7ec, italic = true },
     -- explorer (a list panel, like scratch-manager's picker)
     EnhanceExplorerBorder = { fg = scratch.db, bold = true },
     EnhanceExplorerTitle = { fg = scratch.db, bold = true },

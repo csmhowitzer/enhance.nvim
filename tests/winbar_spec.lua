@@ -30,6 +30,10 @@ describe('results window bar', function()
     assert.is_truthy(bar:find('Rows: ', 1, true))
     assert.is_truthy(bar:find('12.50ms', 1, true))
     assert.is_truthy(bar:find('%#EnhanceStatusConnection#Dev', 1, true))
+    -- nothing from the status is painted onto the result rows (it used to colour the last two)
+    for _, m in ipairs(vim.api.nvim_buf_get_extmarks(buf, -1, 0, -1, { details = true })) do
+      assert.is_falsy((m[4].hl_group or ''):match('^EnhanceStatus'), 'status colour on line ' .. (m[2] + 1))
+    end
     -- another buffer in that window: the bar goes
     vim.api.nvim_win_set_buf(0, vim.api.nvim_create_buf(false, true))
     assert.equals('', vim.api.nvim_get_option_value('winbar', { scope = 'local', win = 0 }))

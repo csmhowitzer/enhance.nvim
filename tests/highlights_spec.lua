@@ -11,14 +11,20 @@ describe('enhance.highlights', function()
     enhance.setup_highlights()
   end)
 
+  it('keeps trunk’s original results colours', function()
+    local d = highlights.defaults()
+    assert.equals(0x89b4fa, d.EnhanceStatusLabel.fg)
+    assert.equals(0xa6d189, d.EnhanceStatusValue.fg)
+    assert.equals(0xf9e2af, d.EnhanceNull.fg)
+    assert.equals(0x313244, d.EnhanceCursorLine.bg)
+    assert.equals(0xf9e2af, d.EnhanceJsonBorder.fg)
+  end)
+
   it('borrows the colour scheme for data colours', function()
-    vim.api.nvim_set_hl(0, 'Number', { fg = 0x123456 })
     vim.api.nvim_set_hl(0, 'Comment', { fg = 0x654321 })
     for name in pairs(highlights.defaults()) do vim.api.nvim_set_hl(0, name, {}) end
     highlights.setup()
-    assert.equals(0x123456, get('EnhanceNumberCell').fg)
     assert.equals(0x654321, get('EnhanceCount').fg)
-    vim.api.nvim_set_hl(0, 'Number', {})
     vim.api.nvim_set_hl(0, 'Comment', {})
   end)
 
@@ -37,11 +43,11 @@ describe('enhance.highlights', function()
     end
   end)
 
-  it('uses scratch-manager’s palette for the interface', function()
+  it('uses scratch-manager’s palette for the explorer and dashboards', function()
     local d = highlights.defaults()
     assert.equals(0xa6d189, d.EnhanceExplorerBorder.fg) -- DB pad border green
-    assert.equals(0x74c7ec, d.EnhanceJsonTitle.fg) -- title sky
-    assert.equals(0x89b4fa, d.EnhanceStatusSeparator.fg) -- separator blue
+    assert.equals(0x74c7ec, d.EnhanceExplorerHint.fg) -- key hints sapphire
+    assert.equals(0x89b4fa, d.EnhanceExplorerFolder.fg) -- folders blue
   end)
 
   it('lets the highlights option replace any group, also after a colour scheme change', function()

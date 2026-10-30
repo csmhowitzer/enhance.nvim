@@ -79,6 +79,7 @@ local last_results_buf = nil
 local explorer_rows = {}
 
 local line_spans -- defined with the explorer highlights below
+local activate, step_sibling, back_to_parent -- explorer keys, defined before M.start
 
 ---The explorer node on a line: { type, conn_name, table_name / view_name / proc_name / func_name /
 ---buffer_name / query_name, ... }
@@ -86,6 +87,15 @@ local line_spans -- defined with the explorer highlights below
 ---@return table?
 local function node_at(line_num)
 	return explorer_rows[line_num]
+end
+
+---Identity of a node across redraws (its type, connection and object)
+---@param node table?
+---@return string?
+local function node_key(node)
+	if not node then return nil end
+	return table.concat({ node.type, node.conn_name or "", node.table_name or node.view_name or node.proc_name
+		or node.func_name or node.buffer_name or node.query_name or "" }, "\0")
 end
 
 ---Get connection-specific tmp directory
@@ -1301,10 +1311,11 @@ refresh_explorer = function()
 	-- Clean up invalid buffers from tracking table
 	cleanup_invalid_buffers()
 
-	-- Save cursor position
-	local cursor_pos = nil
+	-- Remember the node under the cursor, so the cursor stays on it when lines are added above
+	local cursor_pos, cursor_key = nil, nil
 	if explorer_win and vim.api.nvim_win_is_valid(explorer_win) then
 		cursor_pos = vim.api.nvim_win_get_cursor(explorer_win)
+		cursor_key = node_key(node_at(cursor_pos[1]))
 	end
 
 	local lines, rows, spans = render()
@@ -1320,7 +1331,16 @@ refresh_explorer = function()
 		vim.api.nvim_buf_set_extmark(explorer_buf, ns, span[1] - 1, span[2], { end_col = span[3], hl_group = span[4] })
 	end
 
-	-- Restore cursor position (Neovim redraws the changed buffer itself; no forced redraw)
+	-- Restore the cursor: on the same node if it's still shown, else the same line (Neovim redraws the
+	-- changed buffer itself; no forced redraw)
+	if cursor_pos and cursor_key then
+		for line, node in pairs(rows) do
+			if node_key(node) == cursor_key then
+				cursor_pos[1] = line
+				break
+			end
+		end
+	end
 	if cursor_pos and explorer_win and vim.api.nvim_win_is_valid(explorer_win) then
 		-- Ensure cursor is within bounds
 		local max_line = #lines
@@ -2886,13 +2906,9 @@ local function handle_enter(line_num)
 		local is_already_connected = current_conn and current_conn.name == conn.name
 
 		if is_already_connected then
-			probe_revision = probe_revision + 1
-			if probe_process then probe_process:kill(9); probe_process = nil end
-			-- Pressing <CR> on already-connected database → DISCONNECT and collapse
-			connections.disconnect()
+			-- <CR> on the connected database collapses/expands it; x disconnects
 			local conn_key = "conn:" .. conn.name
-			expanded[conn_key] = false  -- Collapse the tree
-			active_connection = nil  -- Clear active connection
+			expanded[conn_key] = not expanded[conn_key]
 			refresh_explorer()
 			return
 		end
@@ -3056,6 +3072,74 @@ local function handle_enter(line_num)
 end
 
 ---Start enhance workspace (creates initial layout)
+---Types whose <CR> expands/collapses (or acts in place), handled by handle_enter; the rest open
+local ENTER_TYPES = {
+	connection = true, dashboard = true, table_pin = true, table_dashboard = true,
+	buffers = true, saved = true, tables = true, temp_tables = true, views = true, procedures = true, functions = true,
+	table = true, temp_table = true, view = true, procedure = true, ["function"] = true,
+}
+
+---<CR>: expand/collapse a folder (and a buffer that has results), open anything else
+---@param line_num integer
+activate = function(line_num)
+	local node = node_at(line_num)
+	if not node then return end
+	if ENTER_TYPES[node.type] or (node.type == "buffer_item" and node.has_results) then
+		handle_enter(line_num)
+	else
+		handle_open(line_num)
+	end
+end
+
+---Indentation of a framed explorer line (the tree's depth)
+---@param line_num integer
+---@return integer?
+local function depth(line_num)
+	local line = vim.api.nvim_buf_get_lines(explorer_buf, line_num - 1, line_num, false)[1]
+	return line and #(line:sub(#"│" + 1):match("^%s*")) or nil
+end
+
+---n/p: the next/previous item at the same level, staying inside the current parent
+---@param dir integer 1 or -1
+step_sibling = function(dir)
+	local here = vim.fn.line(".")
+	local level = node_at(here) and depth(here)
+	if not level then return end
+	local last = vim.api.nvim_buf_line_count(explorer_buf)
+	local line = here + dir
+	while line >= 1 and line <= last do
+		if node_at(line) then
+			local d = depth(line)
+			if d < level then return end -- left the parent
+			if d == level then
+				vim.api.nvim_win_set_cursor(0, { line, 0 })
+				return
+			end
+		end
+		line = line + dir
+	end
+end
+
+---b: back to the parent node and collapse it
+back_to_parent = function()
+	local here = vim.fn.line(".")
+	local level = node_at(here) and depth(here)
+	if not level or level == 0 then return end
+	for line = here - 1, 1, -1 do
+		local node = node_at(line)
+		if node and depth(line) < level then
+			vim.api.nvim_win_set_cursor(0, { line, 0 })
+			if node.type == "connection" then
+				expanded["conn:" .. node.conn_name] = false
+				refresh_explorer()
+			else
+				handle_enter(line) -- the parent is open (we were inside it): this collapses it
+			end
+			return
+		end
+	end
+end
+
 ---Open the explorer drawer on the left: fixed width, no wrapping, no split separator (review.nvim's panel look)
 local function open_explorer_window()
 	local width = 35 -- TODO: Make configurable
@@ -3232,106 +3316,51 @@ function M.start()
 
 		-- Highlight groups come from enhance.highlights (setup and ColorScheme), so user overrides survive
 
-		-- Set up keymaps
-		vim.keymap.set("n", "<CR>", function()
-			handle_enter(vim.fn.line("."))
-		end, { buffer = explorer_buf, desc = "Expand/Collapse" })
-
-		vim.keymap.set("n", "o", function()
-			handle_open(vim.fn.line("."))
-		end, { buffer = explorer_buf, desc = "Open buffer/query" })
-
-		vim.keymap.set("n", "q", function()
-			M.close()
-		end, { buffer = explorer_buf, nowait = true, desc = "Close explorer" })
-
-		local pin_key = require('enhance').prefixed('p')
-		if pin_key then
-			vim.keymap.set('n', pin_key, function()
-				local line = vim.api.nvim_get_current_line()
-				local info = node_at(vim.fn.line('.'))
-				if info and (info.type == 'table' or info.type == 'table_pin') then
-					M.toggle_pin(info)
-				else
-					vim.notify('Place the cursor on a table to pin it', vim.log.levels.WARN)
-				end
-			end, { buffer = explorer_buf, desc = 'Pin/unpin table on dashboard' })
+		-- Keys (the user's rules: at most 2 keys, n/p next/previous, q closes, Enter opens)
+		local function map(mode, lhs, fn, desc, opts)
+			vim.keymap.set(mode, lhs, fn, vim.tbl_extend("force",
+				{ buffer = explorer_buf, nowait = true, desc = "Enhance explorer: " .. desc }, opts or {}))
 		end
-
-		local toggle_key = require("enhance").prefixed("e")
-		if toggle_key then
-			vim.keymap.set("n", toggle_key, function()
-				M.toggle()
-			end, { buffer = explorer_buf, desc = "Toggle explorer" })
-		end
-
-		vim.keymap.set("n", "R", function()
-			M.refresh()
-		end, { buffer = explorer_buf, desc = "Refresh explorer" })
-
-		-- Single line deletion with dd
-		vim.keymap.set("n", "dd", function()
-			local line_num = vim.fn.line(".")
-			local lines = vim.api.nvim_buf_get_lines(explorer_buf, 0, -1, false)
-			local line = lines[line_num]
-			local info = node_at(line_num)
-
+		map("n", "<CR>", function() activate(vim.fn.line(".")) end, "expand/collapse a folder, open an item")
+		map("n", "o", function() handle_open(vim.fn.line(".")) end, "open the item (a buffer with results too)")
+		map("n", "n", function() step_sibling(1) end, "next item at this level")
+		map("n", "p", function() step_sibling(-1) end, "previous item at this level")
+		map("n", "b", back_to_parent, "back to the parent and collapse it")
+		map("n", "q", function() M.close() end, "close")
+		map("n", "R", function() M.refresh() end, "refresh")
+		map("n", "m", function()
+			local info = node_at(vim.fn.line("."))
+			if info and (info.type == "table" or info.type == "table_pin") then
+				M.toggle_pin(info)
+			else
+				vim.notify("Place the cursor on a table to pin it", vim.log.levels.WARN)
+			end
+		end, "pin/unpin the table on the dashboard")
+		map("n", "x", function()
+			local info = node_at(vim.fn.line("."))
+			local current = require("enhance.connections").get_current()
+			if info and info.type == "connection" and current and current.name == info.conn_name then
+				require("enhance.connections").disconnect()
+				active_connection = nil
+			end
+		end, "disconnect the connection under the cursor")
+		map("n", "d", function()
+			local info = node_at(vim.fn.line("."))
 			if info and (info.type == "buffer_item" or info.type == "saved_query_item") then
 				local filename = info.buffer_name or info.query_name
-				if filename then
-					M.delete_file(filename)
-				end
+				if filename then M.delete_file(filename) end
 			end
-		end, { buffer = explorer_buf, desc = "Delete file under cursor" })
-
-		-- Single line deletion with D (same as dd)
-		vim.keymap.set("n", "D", function()
-			local line_num = vim.fn.line(".")
-			local lines = vim.api.nvim_buf_get_lines(explorer_buf, 0, -1, false)
-			local line = lines[line_num]
-			local info = node_at(line_num)
-
-			if info and (info.type == "buffer_item" or info.type == "saved_query_item") then
-				local filename = info.buffer_name or info.query_name
-				if filename then
-					M.delete_file(filename)
-				end
-			end
-		end, { buffer = explorer_buf, desc = "Delete file under cursor" })
-
-		-- Visual mode bulk deletion with d
-		-- Use :<C-u> to preserve visual marks and pass range to function
-		vim.keymap.set(
-			"v",
-			"d",
-			':<C-u>lua require("enhance.explorer")._visual_delete()<CR>',
-			{ buffer = explorer_buf, desc = "Delete selected files", silent = true }
-		)
-
-		-- Visual mode bulk deletion with D (same as d)
-		vim.keymap.set(
-			"v",
-			"D",
-			':<C-u>lua require("enhance.explorer")._visual_delete()<CR>',
-			{ buffer = explorer_buf, desc = "Delete selected files", silent = true }
-		)
-
-		-- Rename saved query with r
-		vim.keymap.set("n", "r", function()
-			local line_num = vim.fn.line(".")
-			local lines = vim.api.nvim_buf_get_lines(explorer_buf, 0, -1, false)
-			local line = lines[line_num]
-			local info = node_at(line_num)
-
-			if info and info.type == "saved_query_item" then
-				local filename = info.query_name
-				if filename then
-					M.rename_saved_query(filename)
-				end
+		end, "delete the buffer or saved query")
+		map("x", "d", ':<C-u>lua require("enhance.explorer")._visual_delete()<CR>', "delete the selected files",
+			{ silent = true })
+		map("n", "r", function()
+			local info = node_at(vim.fn.line("."))
+			if info and info.type == "saved_query_item" and info.query_name then
+				M.rename_saved_query(info.query_name)
 			else
 				vim.notify("Rename only works for saved queries", vim.log.levels.WARN)
 			end
-		end, { buffer = explorer_buf, desc = "Rename saved query" })
+		end, "rename the saved query")
 	end
 
 	open_explorer_window()

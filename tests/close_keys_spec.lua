@@ -37,7 +37,7 @@ describe('q closes', function()
       return vim.bo[vim.api.nvim_win_get_buf(w)].filetype == 'enhance-explorer'
     end, vim.api.nvim_tabpage_list_wins(0))[1]
     assert.is_truthy(win, 'explorer window found')
-    assert.is_true(has_q(vim.api.nvim_win_get_buf(win), 'Close explorer'))
+    assert.is_true(has_q(vim.api.nvim_win_get_buf(win), 'Enhance explorer: close'))
     vim.api.nvim_set_current_win(win)
     vim.api.nvim_feedkeys('q', 'x', false)
     assert.is_false(explorer.is_open())

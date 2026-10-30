@@ -357,7 +357,7 @@ the chart reports unavailable metadata if the catalog query cannot run. Press
 Chart rows have breathing room between bars. The **Pinned Tables** card sits
 beside Top 8 when the editor pane is wide enough, stacking below it when narrow.
 It holds up to eight tables per connection in alphabetical order. Pin a table in the
-explorer with `<leader>op` on its row or choose **Pin to dashboard** under the
+explorer with `m` on its row or choose **Pin to dashboard** under the
 expanded table; the action becomes **Unpin from dashboard** once pinned. A yellow
 pin appears beside pinned tables. Pins persist in
 `stdpath('data')/enhance.nvim/<connection name>/pins.json`. SQL Server shows
@@ -440,15 +440,19 @@ sources = {
 - `<leader>od` - Delete the current query file (asks first)
 
 **Explorer:**
-- `<CR>` - Expand/collapse nodes (connections, folders, tables, buffers with results)
-- `o` - Open buffer, saved query, or create new query/script
-- `q` - Close explorer
-- `<leader>oe` - Toggle explorer
-- `<leader>op` - Pin/unpin the table under the explorer cursor (maximum eight per connection)
-- `R` - Refresh explorer (clear cache and redraw)
-- `dd` or `D` - Delete file under cursor
-- `d` or `D` (visual) - Delete selected files
+- `<CR>` - Expand/collapse a folder (connections, tables, buffers with results, ...); open anything else
+  (New Query, saved queries, results, Columns / CREATE / DROP and the other actions)
+- `o` - Open the item, including a buffer that has results
+- `n` / `p` - Next / previous item at the same level
+- `b` - Back to the parent, collapsing it
+- `m` - Pin/unpin the table under the cursor on the dashboard (maximum eight per connection)
+- `x` - Disconnect the connection under the cursor
+- `d` - Delete the buffer or saved query under the cursor (visual: the selected ones)
 - `r` - Rename saved query (prompts for new name)
+- `R` - Refresh explorer (clear cache and redraw)
+- `q` - Close explorer
+
+The cursor stays on its node when the tree redraws (new results, catalog lookups finishing).
 
 **Query Buffer:**
 - `<F5>` - Execute query (normal mode: entire buffer, visual mode: selection)

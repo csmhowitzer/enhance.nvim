@@ -607,6 +607,22 @@ function M.setup_keymaps(bufnr)
   vim.keymap.set('n', 'gk', function()
     M.show_cell()
   end, { buffer = bufnr, desc = "Show full result cell" })
+  vim.keymap.set('n', '<CR>', function()
+    M.show_cell()
+  end, { buffer = bufnr, desc = "Show full result cell (JSON opens the viewer)" })
+
+  -- results-only global keys under the prefix (<leader>o by default)
+  local enhance = require('enhance')
+  local prefixed = type(enhance.prefixed) == 'function' and enhance.prefixed or function() return nil end
+  local json_key, types_key = prefixed('j'), prefixed('h')
+  if json_key then
+    vim.keymap.set('n', json_key, function() require('enhance.json_viewer').show() end,
+      { buffer = bufnr, desc = "Display [J]SON field" })
+  end
+  if types_key then
+    vim.keymap.set('n', types_key, function() M.toggle_datatypes() end,
+      { buffer = bufnr, desc = "Toggle type [H]eaders" })
+  end
 
   vim.keymap.set('n', 'q', function()
     -- close the results window q is pressed in (the explorer's tracked one, or any other), never the last
@@ -619,13 +635,22 @@ function M.setup_keymaps(bufnr)
   end, { buffer = bufnr, nowait = true, desc = "Close results" })
 
   for _, mapping in ipairs({
-    -- n/p = next/previous, gh/gl = column left/right; Alt+hjkl stay free for window/pane moves
-    { 'p', 'set', -1 }, { 'n', 'set', 1 },
+    -- gh/gl = column left/right; Alt+hjkl stay free for window/pane moves
     { 'gh', 'column', -1 }, { 'gl', 'column', 1 },
   }) do
     vim.keymap.set('n', mapping[1], function()
       M.navigate(mapping[2], mapping[3])
     end, { buffer = bufnr, desc = (mapping[3] < 0 and 'Previous ' or 'Next ') .. 'result ' .. mapping[2] })
+  end
+  -- n/p = next/previous result set, only when there's more than one; otherwise n stays search-next
+  for _, mapping in ipairs({ { 'n', 1 }, { 'p', -1 } }) do
+    vim.keymap.set('n', mapping[1], function()
+      local sections = result_state.get(bufnr, 'enhance_result_sections')
+      if not sections or #sections < 2 then return mapping[1] end
+      vim.schedule(function() M.navigate('set', mapping[2]) end)
+      return ''
+    end, { buffer = bufnr, expr = true,
+      desc = (mapping[2] < 0 and 'Previous' or 'Next') .. ' result set (search-next with one set)' })
   end
 
   -- Refresh (re-execute last query)

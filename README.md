@@ -434,8 +434,6 @@ sources = {
 - `<leader>oe` - Start the workspace / toggle the explorer
 - `<leader>oq` - New query
 - `<leader>or` - Toggle results
-- `<leader>oj` - Open the JSON field under the cursor
-- `<leader>oh` - Toggle SQL Server type headers
 - `<leader>ox` - Disconnect
 - `<leader>od` - Delete the current query file (asks first)
 
@@ -464,9 +462,10 @@ The cursor stays on its node when the tree redraws (new results, catalog lookups
 - `yc` - Copy full cell under cursor (even if its display is truncated)
 - `yr` - Copy full row as tab-separated values (without display truncation)
 - `ys` - Copy the current result set as tab-separated text, including `#` row numbers and headers
-- `gk` - Show any data cell, truncated or not, in a scrollable popup; detected JSON opens the JSON viewer (`q` or `Esc` closes either)
-- `<leader>oh` - Toggle SQL Server datatype labels below result headers (works from any buffer)
-- `p` / `n` - Previous / next result set (wraps at either end)
+- `<CR>` (or `gk`) - Show any data cell, truncated or not, in a scrollable popup; detected JSON opens the JSON viewer (`q` or `Esc` closes either)
+- `<leader>oj` - Open the JSON field under the cursor
+- `<leader>oh` - Toggle SQL Server datatype labels below result headers
+- `p` / `n` - Previous / next result set (wraps at either end); with a single result set `n` is search-next as usual
 - `gh` / `gl` - Previous / next column within the current data row (wraps within the row)
 - `h` / `j` / `k` / `l` - Native cursor movement
 - `Ctrl-d` / `Ctrl-u` - Scroll the results window

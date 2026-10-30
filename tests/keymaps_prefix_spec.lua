@@ -2,7 +2,7 @@
 
 describe("enhance keymaps.prefix", function()
   local enhance
-  local suffixes = { "e", "q", "r", "j", "h", "x", "d" }
+  local suffixes = { "e", "q", "r", "x", "d" } -- j and h are set in results buffers only
 
   local function mapped(lhs)
     return vim.fn.maparg(lhs, "n") ~= ""
@@ -35,6 +35,19 @@ describe("enhance keymaps.prefix", function()
       assert.is_true(mapped("<leader>o" .. s), "<leader>o" .. s)
       assert.is_false(mapped("<leader>d" .. s), "<leader>d" .. s)
     end
+  end)
+
+  it("sets <leader>oj and <leader>oh only in results buffers", function()
+    setup(nil)
+    assert.is_false(mapped("<leader>oj"))
+    assert.is_false(mapped("<leader>oh"))
+    local buf = vim.api.nvim_create_buf(false, true)
+    require("enhance.results").setup_keymaps(buf)
+    local local_maps = {}
+    for _, map in ipairs(vim.api.nvim_buf_get_keymap(buf, "n")) do local_maps[map.lhs] = true end
+    local leader = vim.g.mapleader or "\\"
+    assert.is_true(local_maps[leader .. "oj"] or local_maps["<Space>oj"] or local_maps[" oj"] or false)
+    assert.is_true(local_maps[leader .. "oh"] or local_maps["<Space>oh"] or local_maps[" oh"] or false)
   end)
 
   it("keeps the old <leader>d keys when asked", function()

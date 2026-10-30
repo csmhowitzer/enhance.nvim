@@ -44,3 +44,36 @@ describe('q closes', function()
     pcall(explorer.stop)
   end)
 end)
+
+describe('results keys', function()
+  local results = require('enhance.results')
+  local state = require('enhance.result_state')
+  local function maps(buf)
+    local out = {}
+    for _, map in ipairs(vim.api.nvim_buf_get_keymap(buf, 'n')) do out[map.lhs] = map end
+    return out
+  end
+
+  it('Enter opens the cell under the cursor', function()
+    local buf = vim.api.nvim_create_buf(false, true)
+    results.setup_keymaps(buf)
+    local enter = maps(buf)['<CR>']
+    assert.is_truthy(enter)
+    assert.matches('Show full result cell', enter.desc)
+  end)
+
+  it('n is search-next with one result set and the next set with several', function()
+    local buf = vim.api.nvim_create_buf(false, true)
+    results.setup_keymaps(buf)
+    local n = maps(buf)['n']
+    state.set(buf, 'enhance_result_sections', { { header_line = 1, row_lines = { 3 } } })
+    assert.equals('n', n.callback())
+    state.set(buf, 'enhance_result_sections', { { header_line = 1, row_lines = { 3 } }, { header_line = 6, row_lines = { 8 } } })
+    local old_schedule = vim.schedule
+    local scheduled = false
+    vim.schedule = function() scheduled = true end
+    assert.equals('', n.callback())
+    vim.schedule = old_schedule
+    assert.is_true(scheduled)
+  end)
+end)

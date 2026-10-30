@@ -50,3 +50,39 @@ describe('results window bar', function()
     assert.equals('mine', vim.api.nvim_get_option_value('winbar', { scope = 'local', win = 0 }))
   end)
 end)
+
+describe('re-run and cancel', function()
+  local results = require('enhance.results')
+  local executor = require('enhance.executor')
+  local state = require('enhance.result_state')
+
+  it('r re-runs the same query from the same buffer; <C-c> cancels it', function()
+    local query_buf = vim.api.nvim_create_buf(false, true)
+    local result_buf = vim.api.nvim_create_buf(false, true)
+    results.setup_keymaps(result_buf)
+    state.set(result_buf, 'enhance_query_bufnr', query_buf)
+    local conn = { name = 'Dev', type = 'sqlite' }
+    local saved_execute, saved_cancel = executor.execute, executor.cancel_query
+    local ran, cancelled
+    executor.last_run[query_buf] = { connection = conn, query = 'SELECT 1 -- selection' }
+    executor.execute = function(c, q, b) ran = { c, q, b } end
+    executor.cancel_query = function(b) cancelled = b end
+    local maps = {}
+    for _, m in ipairs(vim.api.nvim_buf_get_keymap(result_buf, 'n')) do maps[m.lhs] = m end
+    maps['r'].callback()
+    maps['<C-C>'].callback()
+    executor.execute, executor.cancel_query = saved_execute, saved_cancel
+    assert.same({ conn, 'SELECT 1 -- selection', query_buf }, ran)
+    assert.equals(query_buf, cancelled)
+  end)
+
+  it('remembers the last query per buffer when executing', function()
+    local buf = vim.api.nvim_create_buf(false, true)
+    local saved = executor.execute_sqlite
+    executor.execute_sqlite = function() end
+    executor.execute({ name = 'L', type = 'sqlite', path = ':memory:' }, 'SELECT 2', buf)
+    executor.execute_sqlite = saved
+    require('enhance.progress').stop(buf)
+    assert.equals('SELECT 2', executor.last_run[buf].query)
+  end)
+end)

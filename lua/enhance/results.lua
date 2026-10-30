@@ -467,6 +467,7 @@ function M.display(lines, connection, query_bufnr, metadata)
 
   -- The query is done: drop its "Running…" bar; the status goes in the results window's bar
   if query_bufnr then require('enhance.progress').stop(query_bufnr) end
+  result_state.set(buf, 'enhance_query_bufnr', query_bufnr) -- for r (re-run) and <C-c> (cancel)
   local winbar = metadata and config.status_line and config.status_line.enabled
     and config.status_line.position == 'winbar' and winbar_text(metadata, config) or nil
   result_state.set(buf, 'enhance_winbar', winbar)
@@ -703,10 +704,20 @@ function M.setup_keymaps(bufnr)
       desc = (mapping[2] < 0 and 'Previous' or 'Next') .. ' result set (search-next with one set)' })
   end
 
-  -- Refresh (re-execute last query)
+  -- Re-run the query that produced these results (same text, connection and query buffer)
   vim.keymap.set('n', 'r', function()
-    vim.notify("Refresh not yet implemented", vim.log.levels.WARN)
-  end, { buffer = bufnr, desc = "Refresh results" })
+    local executor = require('enhance.executor')
+    local query_bufnr = result_state.get(bufnr, 'enhance_query_bufnr')
+    local run = query_bufnr and executor.last_run[query_bufnr]
+    if not (run and vim.api.nvim_buf_is_valid(query_bufnr)) then
+      return vim.notify('Nothing to re-run: the query buffer is gone', vim.log.levels.WARN)
+    end
+    executor.execute(run.connection, run.query, query_bufnr)
+  end, { buffer = bufnr, desc = "Re-run the query" })
+
+  vim.keymap.set('n', '<C-c>', function()
+    require('enhance.executor').cancel_query(result_state.get(bufnr, 'enhance_query_bufnr'))
+  end, { buffer = bufnr, desc = "Cancel the running query" })
 
   -- Smart redirect :w to save associated query buffer
   -- Create buffer-local command

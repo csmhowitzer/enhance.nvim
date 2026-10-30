@@ -105,6 +105,10 @@ function M.setup_keymaps(bufnr)
     string.format(':<C-u>lua require("enhance.query").execute_visual_selection(%d)<CR>', bufnr),
     { buffer = bufnr, desc = "Execute selected SQL" })
 
+  vim.keymap.set('n', '<C-c>', function()
+    require('enhance.executor').cancel_query(bufnr)
+  end, { buffer = bufnr, desc = "Cancel the running query" })
+
   -- Delete current file (asks first)
   local delete_key = require("enhance").prefixed("d")
   if delete_key then

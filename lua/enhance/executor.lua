@@ -134,8 +134,13 @@ end
 ---@param connection table Database connection
 ---@param query string SQL query to execute
 ---@param query_bufnr number? Optional query buffer number (for associating results)
+---The last query run from each query buffer, so its results can be re-run (r in results)
+---@type table<integer, { connection: table, query: string }>
+M.last_run = {}
+
 function M.execute(connection, query, query_bufnr)
   local db_type = connection.type:lower():gsub("[%s%-_]", "")
+  if query_bufnr then M.last_run[query_bufnr] = { connection = connection, query = query } end
   require("enhance.progress").start(query_bufnr, connection.name) -- "Running on … 1.2s" until results show
 
   if db_type == "sqlite" then
@@ -606,6 +611,7 @@ function M.cancel_query(query_bufnr)
   local key = query_bufnr or 0
   local state = sqlserver_queries[key]
   sqlserver_queries[key] = nil
+  require('enhance.progress').stop(query_bufnr)
   return state ~= nil and state.runner:cancel() or false
 end
 M.cancel_sqlserver = M.cancel_query -- Compatibility alias for the shared query owner.

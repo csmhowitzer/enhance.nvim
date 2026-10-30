@@ -89,6 +89,13 @@ function M.setup(opts)
     require("enhance.config").toggle_formatting()
   end, { desc = "Toggle result formatting (parser + formatter)" })
 
+  vim.api.nvim_create_user_command("EnhanceCancel", function()
+    -- from a results buffer, cancel the query that fills it; else the current query buffer's
+    local buf = vim.api.nvim_get_current_buf()
+    local query_bufnr = require("enhance.result_state").get(buf, "enhance_query_bufnr") or buf
+    require("enhance.executor").cancel_query(query_bufnr)
+  end, { desc = "Cancel the running query" })
+
   vim.api.nvim_create_user_command("EnhanceDisconnect", function()
     require("enhance.connections").disconnect()
   end, { desc = "Disconnect from current database" })

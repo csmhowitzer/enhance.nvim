@@ -317,6 +317,7 @@ enhance.nvim uses a standard database URL connection string and a name property 
 | `:EnhanceExplorer` | Toggle database explorer drawer |
 | `:EnhanceResults` | Toggle results window |
 | `:EnhanceQuery` | Create new query buffer |
+| `:EnhanceCancel` | Cancel the running query (from the query buffer or its results) |
 | `:EnhanceRefresh` | Refresh explorer (clear cache and redraw) |
 | `:EnhanceDeleteFile [filename]` | Delete file (current buffer or specified) |
 | `:EnhanceToggle` | Toggle plugin enabled/disabled |
@@ -459,6 +460,8 @@ The cursor stays on its node when the tree redraws (new results, catalog lookups
 
 **Results Buffer:**
 - `q` - Close results window
+- `r` - Re-run the query that produced these results
+- `<C-c>` - Cancel the running query (also in the query buffer, and `:EnhanceCancel`)
 - `:w` - Save associated query buffer (smart redirect)
 - `yc` - Copy full cell under cursor (even if its display is truncated)
 - `yr` - Copy full row as tab-separated values (without display truncation)

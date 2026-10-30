@@ -188,6 +188,8 @@ require("enhance").setup({
 | `connections_file` | string | `~/.local/share/enhance/connections.json` | Path to connections JSON file |
 | `keymaps.execute_query` | string | `<F5>` | Keymap to execute query |
 | `keymaps.save_query` | string | `:w` | Keymap to save query |
+| `syntax.tsql` | boolean | `true` | T-SQL colours for SQL Server query buffers and buffers attached through the API (DB pads), instead of treesitter's `sql` parser, which can't parse T-SQL |
+| `syntax.all_sql_files` | boolean | `false` | Also use the T-SQL colours for every other `.sql` file, except buffers tied to another engine |
 | `ui.results_position` | string | `"split"` | Results window position |
 | `ui.show_query_time` | boolean | `true` | Show query execution time |
 | `ui.dashboard.card_border` | string | `"EnhanceDashboardBorder"` | Highlight group for database dashboard card borders (defaults to purple `#cba6f7`) |
@@ -645,6 +647,20 @@ vim.api.nvim_create_autocmd("User", {
 ```
 
 ## Customization
+
+### Query buffer colours (T-SQL)
+
+Treesitter's `sql` parser doesn't understand T-SQL (`DECLARE @var`, `TOP (n)`, `[names]`, `WITH (NOLOCK)`,
+`GO`, `#temp` tables, `OUTPUT`, `EXEC`), so much of a SQL Server query ends up uncoloured. Query buffers on
+SQL Server connections, and buffers attached to one with `require('enhance.api').attach()`, use enhance's
+own `enhance_tsql` syntax instead. Its groups (`enhanceTsqlStatement`, `enhanceTsqlKeyword`,
+`enhanceTsqlType`, `enhanceTsqlFunction`, `enhanceTsqlVariable`, `enhanceTsqlTemp`, `enhanceTsqlQuoted`,
+`enhanceTsqlString`, `enhanceTsqlBatch`, …) link to the standard ones, so your colour scheme applies; link
+them elsewhere to change a colour. Other engines keep treesitter. If your `.sql` files are mostly T-SQL:
+
+```lua
+require('enhance').setup({ syntax = { all_sql_files = true } })
+```
 
 ### Syntax Highlighting
 

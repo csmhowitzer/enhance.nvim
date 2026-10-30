@@ -82,6 +82,7 @@ function M.attach(bufnr, connection)
   if not conn then return false, err end
   vim.b[bufnr].enhance_attached = conn.name
   require('enhance.completion').setup(bufnr, conn)
+  require('enhance.syntax').apply(bufnr) -- T-SQL colours for SQL Server
   return true
 end
 

@@ -204,6 +204,7 @@ function M.setup(opts)
 
   -- Initialize modules - load connections from file
   require("enhance.connections").setup(M.config.connections_file)
+  require("enhance.syntax").setup()
 
   -- Create user commands
   vim.api.nvim_create_user_command("EnhanceToggle", function()

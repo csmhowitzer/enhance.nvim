@@ -47,6 +47,13 @@ function M.defaults()
       execute_query = "<F5>",
       save_query = ":w",
     },
+    -- T-SQL colours (treesitter's sql parser can't parse T-SQL): SQL Server query buffers and attached
+    -- buffers get syntax/enhance_tsql.vim. all_sql_files = true also uses it for every other .sql file
+    -- not tied to another engine. tsql = false keeps treesitter everywhere.
+    syntax = {
+      tsql = true,
+      all_sql_files = false,
+    },
     ui = {
       results_position = "split",
       show_query_time = true,
@@ -364,6 +371,10 @@ function M.validate_config(config)
   local prefix = config.keymaps.prefix
   if prefix ~= nil and prefix ~= false and type(prefix) ~= 'string' then
     return false, 'keymaps.prefix must be a string or false'
+  end
+  if type(config.syntax) ~= 'table' or type(config.syntax.tsql) ~= 'boolean'
+      or type(config.syntax.all_sql_files) ~= 'boolean' then
+    return false, 'syntax.tsql and syntax.all_sql_files must be booleans'
   end
   if type(config.ui) ~= 'table' or not vim.tbl_contains({ 'split', 'vsplit', 'tab' }, config.ui.results_position) then
     return false, 'ui.results_position must be split, vsplit or tab'

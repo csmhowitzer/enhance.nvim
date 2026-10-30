@@ -1649,8 +1649,6 @@ local function confirm_delete(message, callback)
 		{ win = winnr }
 	)
 
-	vim.api.nvim_set_hl(0, "EnhanceDeleteBorder", { fg = "#f9e2af", bold = true })
-	vim.api.nvim_set_hl(0, "EnhanceDeleteTitle", { fg = "#f38ba8", bold = true })
 
 	-- Handle keypress
 	local close_window = function()
@@ -3703,15 +3701,7 @@ function M.start()
 		vim.bo[explorer_buf].bufhidden = "hide"
 		vim.bo[explorer_buf].modifiable = false
 
-		-- Define highlight groups (also defined in init.lua setup_highlights for user overrides)
-		vim.api.nvim_set_hl(0, "EnhanceConnected", { fg = "#a6e3a1", bold = true }) -- Green
-		vim.api.nvim_set_hl(0, "EnhanceDisconnected", { fg = "#f38ba8", bold = true }) -- Red
-		vim.api.nvim_set_hl(0, "EnhanceCount", { fg = "#f38ba8" }) -- Red/orange for counts
-		vim.api.nvim_set_hl(0, "EnhanceIconYellow", { fg = "#f9e2af" }) -- Yellow: Level 0 DB connection icons
-		vim.api.nvim_set_hl(0, "EnhanceIconBlue", { fg = "#89b4fa" }) -- Blue: Level 1 category folders
-		vim.api.nvim_set_hl(0, "EnhanceIconCyan", { fg = "#74c7ec" }) -- Cyan: Level 2 individual items
-		vim.api.nvim_set_hl(0, "EnhanceIconOrange", { fg = "#fab387" }) -- Orange: Level 3 actions + buffers with results
-		vim.api.nvim_set_hl(0, "EnhanceIconPurple", { fg = "#cba6f7" }) -- Purple: result buffers
+		-- Highlight groups come from enhance.highlights (setup and ColorScheme), so user overrides survive
 
 		-- Set up keymaps
 		vim.keymap.set("n", "<CR>", function()

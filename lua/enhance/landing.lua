@@ -356,22 +356,22 @@ local function render(win, subtitle, details, actions, top, heading, border_grou
   vim.api.nvim_buf_set_lines(buf, 0, -1, false, lines)
   if top then highlight_borders(buf, content, first, padding, border_group) end
   for i = 0, #banner - 1 do
-    vim.api.nvim_buf_add_highlight(buf, namespace, 'Title', first + i, padding, -1)
+    vim.api.nvim_buf_add_highlight(buf, namespace, 'EnhanceLandingTitle', first + i, padding, -1)
   end
-  vim.api.nvim_buf_add_highlight(buf, namespace, 'Comment', first + subtitle_index, padding, -1)
-  vim.api.nvim_buf_add_highlight(buf, namespace, 'Title', first + actions_index, padding, -1)
+  vim.api.nvim_buf_add_highlight(buf, namespace, 'EnhanceLandingSubtitle', first + subtitle_index, padding, -1)
+  vim.api.nvim_buf_add_highlight(buf, namespace, 'EnhanceLandingTitle', first + actions_index, padding, -1)
   if top then
     for index, line in ipairs(content) do
       if line:match('^DATABASE OBJECTS') or line:match('^ROWS PER TABLE')
         or line:match('^PINNED METADATA') or line:match('^CREATE TABLE$')
         or line:match('^REFERENCES') then
-        vim.api.nvim_buf_add_highlight(buf, namespace, 'Title', first + index - 1, padding, -1)
+        vim.api.nvim_buf_add_highlight(buf, namespace, 'EnhanceLandingTitle', first + index - 1, padding, -1)
       end
       local start_col = index > #banner and line:find('█', 1, true)
       if start_col then
         local blocks = line:match('^(.*█+)')
         local end_col = blocks and #blocks or #line
-        vim.api.nvim_buf_add_highlight(buf, namespace, 'String', first + index - 1,
+        vim.api.nvim_buf_add_highlight(buf, namespace, 'EnhanceLandingBar', first + index - 1,
           padding + start_col - 1, padding + end_col)
       end
     end
@@ -701,7 +701,7 @@ function M.show_table_dashboard(win, connection, name, state, open_reference, re
       if start then
         local col = start - 1 + #'│  '
         ref_lines[i] = { reference = ref, first = col, last = col + #icon + #'  ' + #ref.name }
-        vim.api.nvim_buf_add_highlight(buf, namespace, 'Special', i - 1, col, col + #icon)
+        vim.api.nvim_buf_add_highlight(buf, namespace, 'EnhanceLandingIcon', i - 1, col, col + #icon)
         next_ref = next_ref + 1
       end
     end

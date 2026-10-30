@@ -208,7 +208,9 @@ describe('enhance landing page', function()
     end
     assert.is_true(colored('╭', 'EnhanceDashboardBorder'))
     require('enhance').setup_highlights()
-    assert.equals(0xcba6f7, vim.api.nvim_get_hl(0, { name = 'EnhanceDashboardBorder' }).fg)
+    -- borrowed from the colour scheme (Statement), with Catppuccin's mauve only as a fallback
+    assert.equals(vim.api.nvim_get_hl(0, { name = 'Statement', link = false }).fg or 0xcba6f7,
+      vim.api.nvim_get_hl(0, { name = 'EnhanceDashboardBorder' }).fg)
   end)
 
   it('displays pinned SQL Server estimates alphabetically, independent of top eight', function()
@@ -548,9 +550,10 @@ describe('enhance landing page', function()
     assert.is_true(mark_for('<CR> to select', 'EnhanceDashboardHint'))
     assert.is_true(mark_for('yc copy', 'EnhanceDashboardHint'))
     require('enhance').setup_highlights()
-    assert.is_true(vim.api.nvim_get_hl(0, { name = 'EnhanceDashboardHint' }).italic)
+    -- UI chrome is never italic (themes italicise Comment; the description borrows only its colour)
+    assert.is_falsy(vim.api.nvim_get_hl(0, { name = 'EnhanceDashboardHint' }).italic)
     local description_hl = vim.api.nvim_get_hl(0, { name = 'EnhanceDashboardMetaDescription' })
-    assert.is_true(description_hl.italic)
+    assert.is_falsy(description_hl.italic)
     assert.equals(vim.api.nvim_get_hl(0, { name = 'Comment' }).fg or 0x6c7086, description_hl.fg)
     local reference_border, script_border
     for i, line in ipairs(lines) do

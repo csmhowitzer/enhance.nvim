@@ -54,6 +54,9 @@ function M.defaults()
       tsql = true,
       all_sql_files = false,
     },
+    -- Replace any Enhance* highlight group, e.g. { EnhanceNull = { fg = '#f9e2af' } }. The defaults borrow
+    -- the colour scheme's colours and follow it when it changes (README: Highlight groups).
+    highlights = {},
     ui = {
       results_position = "split",
       show_query_time = true,
@@ -371,6 +374,12 @@ function M.validate_config(config)
   local prefix = config.keymaps.prefix
   if prefix ~= nil and prefix ~= false and type(prefix) ~= 'string' then
     return false, 'keymaps.prefix must be a string or false'
+  end
+  if type(config.highlights) ~= 'table' then return false, 'highlights must be a table of groups' end
+  for name, spec in pairs(config.highlights) do
+    if type(name) ~= 'string' or type(spec) ~= 'table' then
+      return false, 'highlights entries must be { GroupName = { highlight spec } }'
+    end
   end
   if type(config.syntax) ~= 'table' or type(config.syntax.tsql) ~= 'boolean'
       or type(config.syntax.all_sql_files) ~= 'boolean' then

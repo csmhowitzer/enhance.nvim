@@ -189,6 +189,7 @@ require("enhance").setup({
 | `keymaps.execute_query` | string | `<F5>` | Keymap to execute query |
 | `keymaps.save_query` | string | `:w` | Keymap to save query |
 | `syntax.tsql` | boolean | `true` | T-SQL colours for SQL Server query buffers and buffers attached through the API (DB pads), instead of treesitter's `sql` parser, which can't parse T-SQL |
+| `highlights` | table | `{}` | Replace any `Enhance*` highlight group (see Highlight groups) |
 | `syntax.all_sql_files` | boolean | `false` | Also use the T-SQL colours for every other `.sql` file, except buffers tied to another engine |
 | `ui.results_position` | string | `"split"` | Results window position |
 | `ui.show_query_time` | boolean | `true` | Show query execution time |
@@ -662,39 +663,37 @@ them elsewhere to change a colour. Other engines keep treesitter. If your `.sql`
 require('enhance').setup({ syntax = { all_sql_files = true } })
 ```
 
-### Syntax Highlighting
+### Highlight groups
 
-enhance.nvim provides granular highlight groups for the results status line:
+Every colour enhance.nvim draws is an `Enhance*` highlight group. The defaults borrow your colour
+scheme's colours and follow it when it changes, so enhance matches whatever theme you use. Interface text
+is never italic; only NULL and JSON cells are, so a real NULL stands apart from the text `'NULL'`.
 
-```lua
--- Default highlight groups (Catppuccin Mocha colors)
-vim.api.nvim_set_hl(0, 'EnhanceStatusLabel', { fg = '#89b4fa' })      -- Light blue
-vim.api.nvim_set_hl(0, 'EnhanceStatusValue', { fg = '#cdd6f4' })      -- Light gray
-vim.api.nvim_set_hl(0, 'EnhanceStatusConnection', { fg = '#a6e3a1' }) -- Green
-vim.api.nvim_set_hl(0, 'EnhanceStatusDBType', { fg = '#f9e2af' })     -- Yellow
-vim.api.nvim_set_hl(0, 'EnhanceStatusTimestamp', { fg = '#94e2d5' })  -- Teal
-vim.api.nvim_set_hl(0, 'EnhanceStatusSeparator', { fg = '#6c7086' })  -- Gray
-vim.api.nvim_set_hl(0, 'EnhanceLineNumber', { fg = '#6c7086' })       -- Gray
-vim.api.nvim_set_hl(0, 'EnhanceLineNumberAccent', { fg = '#89b4fa' }) -- Light blue (every 5th line)
-vim.api.nvim_set_hl(0, 'EnhanceCursorLine', { bg = '#2a2b3c' })       -- Subtle background
-vim.api.nvim_set_hl(0, 'EnhanceCursorLineAccent', { bg = '#3f3144' }) -- Purple-tinted (every 5th line)
-vim.api.nvim_set_hl(0, 'EnhanceError', { fg = '#f38ba8', bold = true }) -- Red (error messages)
-vim.api.nvim_set_hl(0, 'EnhanceNumberCell', { fg = '#fab387' })       -- SQL Server numeric values
-vim.api.nvim_set_hl(0, 'EnhanceDateCell', { fg = '#cba6f7' })         -- SQL Server date/time values
-```
-
-**Customize in your config:**
+Replace any group with the `highlights` option (or a `:highlight` command in your own config, which wins
+over the defaults):
 
 ```lua
--- After colorscheme is loaded
-vim.api.nvim_create_autocmd("ColorScheme", {
-  callback = function()
-    vim.api.nvim_set_hl(0, 'EnhanceStatusLabel', { fg = '#your-color' })
-    vim.api.nvim_set_hl(0, 'EnhanceStatusValue', { fg = '#your-color' })
-    -- ... customize other groups
-  end,
+require("enhance").setup({
+  highlights = {
+    EnhanceNull = { fg = "#f9e2af", italic = false },
+    EnhanceConnected = { fg = "#a6e3a1", bold = true },
+  },
 })
 ```
+
+| Group | Used for | Default colour from |
+|---|---|---|
+| `EnhanceStatusLabel` / `Value` / `Connection` / `DBType` / `Timestamp` / `Separator` | results status line | `Function` / `String` / `Operator` / `Statement` / `Type` / `Comment` |
+| `EnhanceLineNumber`, `EnhanceLineNumberAccent` | result row numbers, every 5th row | `LineNr`, `Statement` |
+| `EnhanceCursorLine`, `EnhanceCursorLineAccent` | current result row | `CursorLine` (accent tinted with `Statement`) |
+| `EnhanceNull`, `EnhanceJsonCell` (italic), `EnhanceNumberCell`, `EnhanceDateCell` | result cells | `Type`, `Operator`, `Number`, `Statement` |
+| `EnhanceError` | query errors | `DiagnosticError` |
+| `EnhanceJsonBorder` / `Title` / `Footer` | JSON viewer | `Type` / `String` / `Operator` |
+| `EnhanceConnected`, `EnhanceDisconnected`, `EnhanceCount` | explorer status and counts | `DiagnosticOk`, `Comment`, `Comment` |
+| `EnhanceIconYellow` / `Blue` / `Cyan` / `Orange` / `Purple` | explorer icons | `Type` / `Function` / `Operator` / `Number` / `Statement` |
+| `EnhanceDeleteBorder`, `EnhanceDeleteTitle` | delete confirmation | `DiagnosticWarn`, `DiagnosticError` |
+| `EnhanceLandingTitle` / `Subtitle` / `Bar` / `Icon` | welcome page | `Title` / `Comment` / `String` / `Special` |
+| `EnhanceDashboard*` (`Border`, `TableBorder`, `Category`, `Label`, `Hint`, `MetaDescription`, `ReferenceSelected`) | dashboards | `Statement`, `String`, `Function`, `Comment`, `CursorLine` |
 
 **Configure highlight groups in setup:**
 

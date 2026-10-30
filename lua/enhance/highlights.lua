@@ -42,7 +42,6 @@ function M.defaults()
   local blue = fg('Function') or 0x89b4fa
   local green = fg('String') or 0xa6e3a1
   local sky = fg('Operator') or 0x74c7ec
-  local mauve = fg('Statement') or 0xcba6f7
   local yellow = fg('Type') or 0xf9e2af
   local peach = fg('Number') or 0xfab387
   local muted = fg('Comment') or 0x6c7086
@@ -56,7 +55,7 @@ function M.defaults()
   -- scratch-manager's palette (its default highlights), so database UI looks the same in both plugins:
   -- DB green borders and headers, sky titles and footers, blue separators and folders
   local scratch = {
-    db = 0xa6d189, sky = 0x74c7ec, blue = 0x89b4fa, gold = 0xF7DC6F, mauve = 0xcba6f7, peach = 0xfab387,
+    db = 0xa6d189, sky = 0x74c7ec, blue = 0x89b4fa, gold = 0xF7DC6F, yellow = 0xf9e2af, peach = 0xfab387,
     selected = 0x45475a,
   }
   local counter = fg('Comment') or 0x6c7086
@@ -77,7 +76,7 @@ function M.defaults()
     EnhanceNull = { fg = muted, italic = true }, -- italic marks a real NULL, not the text 'NULL'
     EnhanceJsonCell = { fg = sky, italic = true },
     EnhanceNumberCell = { fg = peach },
-    EnhanceDateCell = { fg = mauve },
+    EnhanceDateCell = { fg = yellow }, -- purple is reserved for code, not databases
     EnhanceError = { fg = err, bold = true, italic = false },
     -- JSON viewer (a float, like scratch-manager's DB pads)
     EnhanceJsonBorder = { fg = scratch.db, bold = true },
@@ -91,7 +90,7 @@ function M.defaults()
     EnhanceExplorerFolder = { fg = scratch.blue },
     EnhanceExplorerItem = { fg = muted, italic = false }, -- a table, view, saved query…
     EnhanceExplorerAction = { fg = scratch.peach }, -- Columns, CREATE, DROP…, buffers with results
-    EnhanceExplorerResult = { fg = scratch.mauve },
+    EnhanceExplorerResult = { fg = scratch.yellow },
     EnhanceExplorerPin = { fg = scratch.gold },
     EnhanceConnected = { fg = ok, bold = true, italic = false },
     EnhanceDisconnected = { fg = muted, italic = false }, -- not connected isn't an error

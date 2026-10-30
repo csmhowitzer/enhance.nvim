@@ -695,11 +695,11 @@ require("enhance").setup({
 | `EnhanceStatusLabel` / `Value` / `Connection` / `DBType` / `Timestamp` / `Separator` | results status bar | `Comment` / `Normal` bold / sky `#74c7ec` bold / `Comment` / `Comment` / blue `#89b4fa` bold |
 | `EnhanceLineNumber`, `EnhanceLineNumberAccent` | result row numbers, every 5th row | `LineNr`, sky `#74c7ec` |
 | `EnhanceCursorLine`, `EnhanceCursorLineAccent` | current result row | `#45475a` (accent tinted green) |
-| `EnhanceNull`, `EnhanceJsonCell` (italic), `EnhanceNumberCell`, `EnhanceDateCell` | result cells | `Comment`, `Operator`, `Number`, `Statement` |
+| `EnhanceNull`, `EnhanceJsonCell` (italic), `EnhanceNumberCell`, `EnhanceDateCell` | result cells | `Comment`, `Operator`, `Number`, `Type` |
 | `EnhanceError` | query errors | `DiagnosticError` |
 | `EnhanceJsonBorder` / `Title` / `Footer` | JSON viewer | green `#a6d189` bold / sky bold / sky bold italic |
 | `EnhanceExplorerBorder`, `EnhanceExplorerTitle`, `EnhanceExplorerHint` | explorer frame, header, key hint | green `#a6d189` bold, green bold, sky bold italic |
-| `EnhanceExplorerConnection` / `Folder` / `Item` / `Action` / `Result` / `Pin` | explorer icons: databases, folders, items, actions (Columns, CREATE…), results, pins | green / blue `#89b4fa` / `Comment` / peach `#fab387` / mauve `#cba6f7` / gold `#F7DC6F` |
+| `EnhanceExplorerConnection` / `Folder` / `Item` / `Action` / `Result` / `Pin` | explorer icons: databases, folders, items, actions (Columns, CREATE…), results, pins | green / blue `#89b4fa` / `Comment` / peach `#fab387` / yellow `#f9e2af` / gold `#F7DC6F` |
 | `EnhanceConnected`, `EnhanceDisconnected`, `EnhanceCount` | explorer status and counts | `DiagnosticOk`, `Comment`, `Comment` italic |
 | `EnhanceDeleteBorder`, `EnhanceDeleteTitle` | delete confirmation | `DiagnosticWarn`, `DiagnosticError` |
 | `EnhanceLandingTitle` / `Subtitle` / `Bar` / `Icon` | welcome page | sky bold / `Comment` / green / sky |

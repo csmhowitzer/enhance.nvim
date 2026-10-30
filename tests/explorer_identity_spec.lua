@@ -78,27 +78,45 @@ describe('explorer schema-qualified object identity', function()
   end)
 
   it('carries distinct same-named SQL Server tables through explorer rows and actions', function()
-    local buf = vim.api.nvim_create_buf(false, true)
-    local rows = {
-      'Database Explorer',
-      '',
-      '✗ ▼ 󰆼 C06',
-      '    ▼ 󰓱  Tables (2)',
-      '      ▼ 󰓫  [dbo].[Artists]',
-      '          󰆼  DROP Table',
-      '      ▼ 󰓫  [archive].[Artists]',
-      '          󰆼  DROP Table',
-      '      ▼ 󰓫  [odd].[Tables]',
-      '          󰆼  DELETE Records',
-    }
-    vim.api.nvim_buf_set_lines(buf, 0, -1, false, rows)
-    explorer._set_explorer_buf(buf)
-    assert.equals('[dbo].[Artists]', explorer._parse_line(rows[6], 6).table_name)
-    assert.equals('[archive].[Artists]', explorer._parse_line(rows[8], 8).table_name)
-    assert.equals('[odd].[Tables]', explorer._parse_line(rows[9], 9).table_name)
-    assert.equals('table_delete_records', explorer._parse_line(rows[10], 10).type)
-    explorer._set_explorer_buf(nil)
-    vim.api.nvim_buf_delete(buf, { force = true })
+    local conn = { name = 'C06', type = 'sqlserver', server = 'local', database = 'demo' }
+    local tables = { '[dbo].[Artists]', '[archive].[Artists]', '[odd].[Tables]' }
+    require('enhance.connections').setup({ conn })
+    local catalog = '[dbo].[Artists]\n[archive].[Artists]\n[odd].[Tables]\n'
+    local old_system, old_cli = vim.fn.system, require('enhance.db.cli_credentials').system
+    vim.fn.system = function() return catalog end
+    require('enhance.db.cli_credentials').system = function() return catalog, 0 end
+    local executor = require('enhance.executor')
+    local old_probe, old_probe_async = executor.test_connection, executor.test_connection_async
+    executor.test_connection = function() return true end
+    executor.test_connection_async = function(_, cb) cb(true) end
+    local old_notify = vim.notify
+    vim.notify = function() end
+    explorer.start()
+    explorer._fetch_tables(conn, true)
+    explorer._handle_enter(3)
+    local function line_with(needle)
+      for i, line in ipairs((explorer._build_explorer_content())) do
+        if line:find(needle, 1, true) then return i end
+      end
+    end
+    explorer._handle_enter(line_with('Tables (3)'))
+    -- names come from the catalog, never from the displayed text: "[odd].[Tables]" isn't the Tables folder
+    local _, rows = explorer._build_explorer_content()
+    local seen = {}
+    for _, node in pairs(rows) do
+      if node.type == 'table' then seen[#seen + 1] = node.table_name end
+    end
+    table.sort(seen)
+    local expected = vim.deepcopy(tables)
+    table.sort(expected)
+    assert.same(expected, seen)
+    explorer._handle_enter(line_with('[odd].[Tables]'))
+    _, rows = explorer._build_explorer_content()
+    local drop = rows[line_with('DELETE Records')]
+    assert.same({ type = 'table_delete_records', conn_name = 'C06', table_name = '[odd].[Tables]' }, drop)
+    executor.test_connection, executor.test_connection_async = old_probe, old_probe_async
+    vim.fn.system, require('enhance.db.cli_credentials').system, vim.notify = old_system, old_cli, old_notify
+    pcall(explorer.stop)
   end)
 
   it('targets qualified views and routines, escaping bracket and apostrophe characters', function()

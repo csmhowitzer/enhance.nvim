@@ -454,12 +454,12 @@ describe('enhance landing page', function()
     assert.is_function(pin_map)
     pin_map()
     assert.same({ 'Artists' }, names)
-    local lines = explorer._build_explorer_content()
+    local lines, rows = explorer._build_explorer_content()
     assert.is_not_nil(lines[table_line]:find('Artists 󰐃', 1, true))
-    assert.equals('Artists', explorer._parse_line(lines[table_line], table_line).table_name)
+    assert.equals('Artists', rows[table_line].table_name) -- the pin icon is display only
     explorer._handle_enter(table_line)
     local action_line = line_with('Unpin from dashboard')
-    assert.equals('table_pin', explorer._parse_line(explorer._build_explorer_content()[action_line], action_line).type)
+    assert.equals('table_pin', select(2, explorer._build_explorer_content())[action_line].type)
     explorer._handle_enter(action_line)
     assert.same({}, names)
     assert.is_not_nil(explorer._build_explorer_content()[table_line]:find('Artists', 1, true))
@@ -660,11 +660,9 @@ describe('enhance landing page', function()
       explorer._handle_enter(line_with('󰓫  ' .. name))
     end
     local dashboards = 0
-    for i, line in ipairs(explorer._build_explorer_content()) do
-      if line:find('Dashboard', 1, true) then
-        local info = explorer._parse_line(line, i)
-        if info and info.type == 'table_dashboard' then dashboards = dashboards + 1 end
-      end
+    local _, rows = explorer._build_explorer_content()
+    for _, node in pairs(rows) do
+      if node.type == 'table_dashboard' then dashboards = dashboards + 1 end
     end
     assert.equals(2, dashboards)
     data.fetch_pinned_rows = function(_, _, cb) cb({ { name = 'dbo.Artists', count = 42 } }) end

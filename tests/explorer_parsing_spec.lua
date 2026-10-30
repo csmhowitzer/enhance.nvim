@@ -1,4 +1,4 @@
--- Tests for enhance.nvim explorer parsing (new string-based parser)
+-- Tests for the explorer rows (the node each line shows) and line layout
 
 describe("enhance.explorer parsing", function()
   local explorer
@@ -18,104 +18,69 @@ describe("enhance.explorer parsing", function()
     explorer = require("enhance.explorer")
   end)
   
-  describe("normalize_name", function()
-    it("should replace spaces with underscores", function()
-      local normalized = explorer._normalize_name("PostgreSQL Test")
-      assert.equals("PostgreSQL_Test", normalized)
+  describe("rows (the node on each line, built with the lines)", function()
+    local function nodes()
+      local lines, rows = explorer._build_explorer_content()
+      return lines, rows
+    end
+
+    it("shows connection names as they are, spaces included, with the exact name in the row", function()
+      local lines, rows = nodes()
+      local found = {}
+      for i, node in pairs(rows) do
+        if node.type == "connection" then
+          found[#found + 1] = node.conn_name
+          assert.is_not_nil(lines[i]:find(node.conn_name, 1, true))
+        end
+      end
+      table.sort(found)
+      assert.same({ "PostgreSQL Test", "SQLite Test", "example.db" }, found)
     end)
-    
-    it("should handle names without spaces", function()
-      local normalized = explorer._normalize_name("example.db")
-      assert.equals("example.db", normalized)
+
+    it("keeps names with underscores (they used to turn into spaces and fail to open)", function()
+      require("enhance.connections").setup({ { name = "local_dev", type = "sqlite", path = "/tmp/x.db" } })
+      local _, rows = nodes()
+      assert.equals("local_dev", rows[3].conn_name)
+      assert.is_not_nil(require("enhance.connections").get_connection(rows[3].conn_name))
     end)
-    
-    it("should handle multiple spaces", function()
-      local normalized = explorer._normalize_name("My Test Database")
-      assert.equals("My_Test_Database", normalized)
+
+    it("has no node on header, blank and hint lines", function()
+      local lines, rows = nodes()
+      assert.is_nil(rows[1])
+      assert.is_nil(rows[2])
+      assert.is_nil(rows[#lines])
+      assert.is_nil(rows[#lines - 1])
     end)
-  end)
-  
-  describe("denormalize_name", function()
-    it("should replace underscores with spaces", function()
-      local denormalized = explorer._denormalize_name("PostgreSQL_Test")
-      assert.equals("PostgreSQL Test", denormalized)
-    end)
-    
-    it("should handle names without underscores", function()
-      local denormalized = explorer._denormalize_name("example.db")
-      assert.equals("example.db", denormalized)
-    end)
-  end)
-  
-  describe("is_arrow", function()
-    it("should recognize collapsed arrow", function()
-      assert.is_true(explorer._is_arrow("▶"))
-    end)
-    
-    it("should recognize expanded arrow", function()
-      assert.is_true(explorer._is_arrow("▼"))
-    end)
-    
-    it("should reject non-arrows", function()
-      assert.is_false(explorer._is_arrow("✗"))
-      assert.is_false(explorer._is_arrow("✓"))
-      assert.is_false(explorer._is_arrow("test"))
-    end)
-  end)
-  
-  describe("is_status", function()
-    it("should recognize disconnected status", function()
-      assert.is_true(explorer._is_status("✗"))
-    end)
-    
-    it("should recognize connected status", function()
-      assert.is_true(explorer._is_status("✓"))
-    end)
-    
-    it("should reject non-status symbols", function()
-      assert.is_false(explorer._is_status("▶"))
-      assert.is_false(explorer._is_status("test"))
-    end)
-  end)
-  
-  describe("is_metadata", function()
-    it("should recognize metadata with parentheses", function()
-      assert.is_true(explorer._is_metadata("(2)"))
-      assert.is_true(explorer._is_metadata("(15)"))
-    end)
-    
-    it("should reject non-metadata", function()
-      assert.is_false(explorer._is_metadata("test"))
-      assert.is_false(explorer._is_metadata("2"))
-    end)
-  end)
-  
-  describe("parse_line - connections", function()
-    it("should parse disconnected connection with spaces in name", function()
-      local line = "✗ ▶ 🐘 PostgreSQL_Test"
-      local info = explorer._parse_line(line, 3)
-      
-      assert.is_table(info)
-      assert.equals("connection", info.type)
-      assert.equals("PostgreSQL Test", info.conn_name) -- Denormalized
-    end)
-    
-    it("should parse connected connection", function()
-      local line = "✓ ▼ 󰆼 example.db"
-      local info = explorer._parse_line(line, 3)
-      
-      assert.is_table(info)
-      assert.equals("connection", info.type)
-      assert.equals("example.db", info.conn_name)
-    end)
-    
-    it("should parse connection with SQLite Test name", function()
-      local line = "✗ ▶ 󰆼 SQLite_Test"
-      local info = explorer._parse_line(line, 3)
-      
-      assert.is_table(info)
-      assert.equals("connection", info.type)
-      assert.equals("SQLite Test", info.conn_name) -- Denormalized
+
+    it("names tables from the catalog, so a table called like a folder is still a table", function()
+      local conn = { name = "Folders", type = "sqlite", path = "/tmp/f.db" }
+      require("enhance.connections").setup({ conn })
+      local catalog = "SavedSearches\nUserBuffers\nNewQueryLog\n"
+      local old_system, old_cli = vim.fn.system, require("enhance.db.cli_credentials").system
+      vim.fn.system = function() return catalog end
+      require("enhance.db.cli_credentials").system = function() return catalog, 0 end
+      local executor = require('enhance.executor')
+      local old_probe, old_probe_async = executor.test_connection, executor.test_connection_async
+      executor.test_connection = function() return true end
+      executor.test_connection_async = function(_, cb) cb(true) end
+      local old_notify = vim.notify
+      vim.notify = function() end
+      explorer.start()
+      explorer._fetch_tables(conn, true)
+      explorer._handle_enter(3)
+      local lines = explorer._build_explorer_content()
+      for i, line in ipairs(lines) do
+        if line:find("Tables (3)", 1, true) then explorer._handle_enter(i) break end
+      end
+      local _, rows = explorer._build_explorer_content()
+      local types = {}
+      for _, node in pairs(rows) do
+        if node.table_name then types[node.table_name] = node.type end
+      end
+      executor.test_connection, executor.test_connection_async = old_probe, old_probe_async
+      vim.fn.system, require("enhance.db.cli_credentials").system, vim.notify = old_system, old_cli, old_notify
+      pcall(explorer.stop)
+      assert.same({ SavedSearches = "table", UserBuffers = "table", NewQueryLog = "table" }, types)
     end)
   end)
 

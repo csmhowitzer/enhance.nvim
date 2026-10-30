@@ -51,9 +51,17 @@ describe('explorer metadata script responsiveness', function()
       '      ▼ ' .. icon .. '  ' .. object,
       '          󰓫  ' .. action }
     vim.api.nvim_buf_set_lines(buf, 0, -1, false, lines)
-    explorer._set_explorer_buf(buf)
-    local info = explorer._parse_line(lines[6], 6)
-    assert.is_not_nil(info)
+    -- the node the action line shows, as build_explorer_content() records it
+    local kinds = {
+      Tables = { field = 'table_name', CREATE = 'table_create', UPDATE = 'table_update' },
+      Views = { field = 'view_name', ALTER = 'view_alter' },
+      ['Stored Procedures'] = { field = 'proc_name', ALTER = 'proc_alter' },
+      Functions = { field = 'func_name', ALTER = 'func_alter' },
+    }
+    local kind = kinds[section]
+    local node = { type = kind[action:match('^(%u+)')], conn_name = conn.name, [kind.field] = object }
+    assert.is_not_nil(node.type)
+    explorer._set_explorer_buf(buf, { [6] = node })
     explorer._handle_open(6)
     return buf
   end

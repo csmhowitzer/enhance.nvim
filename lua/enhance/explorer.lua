@@ -73,93 +73,17 @@ local tmp_sequence = 0
 ---@type integer? Last results buffer number
 local last_results_buf = nil
 
--- Forward declaration for parse_line (used by helper functions below)
-local parse_line
+---The node shown on each explorer line (line number -> node), built together with the lines by
+---build_explorer_content(), so actions never have to guess a node from its text
+---@type table<integer, table>
+local explorer_rows = {}
 
----Normalize name by replacing spaces with underscores
----@param name string Name to normalize
----@return string Normalized name
-local function normalize_name(name)
-	return name:gsub(" ", "_")
-end
-
----Denormalize name by replacing underscores with spaces
----@param name string Name to denormalize
----@return string Denormalized name
-local function denormalize_name(name)
-	return name:gsub("_", " ")
-end
-
----Check if a string is an arrow symbol
----@param str string String to check
----@return boolean True if string is an arrow
-local function is_arrow(str)
-	return str == "▶" or str == "▼"
-end
-
----Check if a string is a status symbol
----@param str string String to check
----@return boolean True if string is a status symbol
-local function is_status(str)
-	return str == "✗" or str == "✓"
-end
-
----Check if a string is metadata (starts with parenthesis)
----@param str string String to check
----@return boolean True if string is metadata
-local function is_metadata(str)
-	return str:match("^%(") ~= nil
-end
-
----Find parent connection name by looking backwards from current line
----@param line_num number Current line number
----@return string? conn_name Parent connection name, or nil if not found
-local function find_parent_connection(line_num)
-	if not explorer_buf or not vim.api.nvim_buf_is_valid(explorer_buf) then
-		return nil
-	end
-
-	local current_indent = vim.api.nvim_buf_get_lines(explorer_buf, line_num - 1, line_num, false)[1]:match("^(%s*)")
-	local current_indent_level = #current_indent
-
-	for i = line_num - 1, 1, -1 do
-		local parent_line = vim.api.nvim_buf_get_lines(explorer_buf, i - 1, i, false)[1]
-		if parent_line then
-			local parent_indent = parent_line:match("^(%s*)")
-			if #parent_indent < current_indent_level then
-				local parent_info = parse_line(parent_line, i)
-				if parent_info and parent_info.type == "connection" then
-					return parent_info.conn_name
-				end
-			end
-		end
-	end
-
-	return nil
-end
-
----Find parent node info by looking backwards from current line
----@param line_num number Current line number
----@return table? parent_info Parent node info, or nil if not found
-local function find_parent_info(line_num)
-	if not explorer_buf or not vim.api.nvim_buf_is_valid(explorer_buf) then
-		return nil
-	end
-
-	local current_indent = vim.api.nvim_buf_get_lines(explorer_buf, line_num - 1, line_num, false)[1]:match("^(%s*)")
-	local current_indent_level = #current_indent
-
-	for i = line_num - 1, 1, -1 do
-		local parent_line = vim.api.nvim_buf_get_lines(explorer_buf, i - 1, i, false)[1]
-		if parent_line then
-			local parent_indent = parent_line:match("^(%s*)")
-			if #parent_indent < current_indent_level then
-				return parse_line(parent_line, i)
-			end
-		end
-	end
-
-	return nil
+---The explorer node on a line: { type, conn_name, table_name / view_name / proc_name / func_name /
+---buffer_name / query_name, ... }
+---@param line_num integer
+---@return table?
+local function node_at(line_num)
+	return explorer_rows[line_num]
 end
 
 ---Get connection-specific tmp directory
@@ -975,13 +899,18 @@ end
 ---Build explorer content lines
 ---@return string[] lines Content lines for explorer buffer
 local function build_explorer_content()
-	local lines = {}
+	local lines, rows = {}, {}
+	---Add a line, and the node it shows (nil for headers, blanks and hints)
+	local function add(line, node)
+		table.insert(lines, line)
+		rows[#lines] = node
+	end
 	local connections = require("enhance.connections").get_connections()
 	local current = require("enhance.connections").get_current()
 
 	-- Header
-	table.insert(lines, "Database Explorer")
-	table.insert(lines, "")
+	add("Database Explorer")
+	add("")
 
 	-- Connections tree
 	for _, conn in ipairs(connections) do
@@ -996,15 +925,15 @@ local function build_explorer_content()
 		local expand_icon = is_expanded and "▼" or "▶"
 
 		-- Connection line: status, expand arrow, db icon, name (normalized - spaces to underscores)
-		local line = string.format("%s %s %s %s", status_icon, expand_icon, icon, normalize_name(conn.name))
-		table.insert(lines, line)
+		add(string.format("%s %s %s %s", status_icon, expand_icon, icon, conn.name),
+			{ type = "connection", conn_name = conn.name })
 
 		-- Expanded content
 		if is_expanded then
 			-- New Query option
 			local new_query_icon = get_node_icon("new_query")
-			table.insert(lines, string.format("    %s  New Query", new_query_icon))
-			table.insert(lines, string.format("    %s  Dashboard", get_node_icon("dashboard")))
+			add(string.format("    %s  New Query", new_query_icon), { type = "new_query", conn_name = conn.name })
+			add(string.format("    %s  Dashboard", get_node_icon("dashboard")), { type = "dashboard", conn_name = conn.name })
 
 			-- Buffers section with count
 			local buffers = get_buffers_for_connection(conn.name)
@@ -1012,7 +941,8 @@ local function build_explorer_content()
 			local buffers_expanded = expanded[buffers_key]
 			local buffers_arrow = get_arrow_icon(buffers_expanded)
 			local buffer_icon = get_node_icon("buffer")
-			table.insert(lines, string.format("    %s %s Buffers (%d)", buffers_arrow, buffer_icon, #buffers))
+			add(string.format("    %s %s Buffers (%d)", buffers_arrow, buffer_icon, #buffers),
+				{ type = "buffers", conn_name = conn.name })
 
 			-- Show buffer list if expanded
 			if buffers_expanded then
@@ -1028,22 +958,19 @@ local function build_explorer_content()
 						local buffer_key = conn_key .. ":buffer:" .. display_name
 						local buffer_expanded = expanded[buffer_key]
 						local buffer_arrow = get_arrow_icon(buffer_expanded)
-						table.insert(
-							lines,
-							string.format("        %s %s  %s", buffer_arrow, item_buffer_icon, display_name)
-						)
+						add(string.format("        %s %s  %s", buffer_arrow, item_buffer_icon, display_name),
+							{ type = "buffer_item", conn_name = conn.name, buffer_name = display_name })
 
 						-- Show results child item if buffer is expanded
 						if buffer_expanded then
 							local result_icon = get_node_icon("result")
-							table.insert(
-								lines,
-								string.format("          %s  Results (%s)", result_icon, buf_info.result_timestamp)
-							)
+							add(string.format("          %s  Results (%s)", result_icon, buf_info.result_timestamp),
+								{ type = "result_item", conn_name = conn.name, buffer_name = display_name, line_num = #lines + 1 })
 						end
 					else
 						-- No results - just show buffer without arrow
-						table.insert(lines, string.format("        %s  %s", item_buffer_icon, display_name))
+						add(string.format("        %s  %s", item_buffer_icon, display_name),
+							{ type = "buffer_item", conn_name = conn.name, buffer_name = display_name })
 					end
 				end
 			end
@@ -1054,14 +981,16 @@ local function build_explorer_content()
 			local saved_arrow = get_arrow_icon(saved_expanded)
 			local saved_icon = get_node_icon("saved")
 			local saved_queries = get_saved_queries_for_connection(conn.name)
-			table.insert(lines, string.format("    %s %s  Saved Queries (%d)", saved_arrow, saved_icon, #saved_queries))
+			add(string.format("    %s %s  Saved Queries (%d)", saved_arrow, saved_icon, #saved_queries),
+				{ type = "saved", conn_name = conn.name })
 
 			-- Show saved query list if expanded
 			if saved_expanded then
 				for _, query_info in ipairs(saved_queries) do
 					local display_name = get_buffer_display_name(query_info.filepath)
 					local saved_query_icon = get_node_icon("saved_query")
-					table.insert(lines, string.format("        %s  %s", saved_query_icon, display_name))
+					add(string.format("        %s  %s", saved_query_icon, display_name),
+						{ type = "saved_query_item", conn_name = conn.name, query_name = display_name })
 				end
 			end
 
@@ -1073,7 +1002,8 @@ local function build_explorer_content()
 			local tables_icon = get_node_icon("tables")
 			local tables = fetch_tables(conn, nil, true)
 			local tables_count = #tables
-			table.insert(lines, string.format("    %s %s  Tables (%d)", tables_arrow, tables_icon, tables_count))
+			add(string.format("    %s %s  Tables (%d)", tables_arrow, tables_icon, tables_count),
+				{ type = "tables", conn_name = conn.name })
 
 			-- Show table list if expanded
 			if tables_expanded then
@@ -1087,27 +1017,31 @@ local function build_explorer_content()
 					local table_expanded = expanded[table_key]
 					local table_arrow = get_arrow_icon(table_expanded)
 
-					table.insert(lines, string.format("      %s %s  %s%s", table_arrow, table_icon, table_name,
-						pinned[table_name] and ' 󰐃' or ''))
+					add(string.format("      %s %s  %s%s", table_arrow, table_icon, table_name,
+						pinned[table_name] and ' 󰐃' or ''), { type = "table", conn_name = conn.name, table_name = table_name })
 
 					-- Show table sub-items if expanded
 					if table_expanded then
 						local subitem_icon = get_node_icon("table_subitem")
+						local function sub_item(icon, label, kind)
+							add(string.format("          %s  %s", icon, label),
+								{ type = kind, conn_name = conn.name, table_name = table_name })
+						end
 						if conn.type:lower():gsub('[%s%-_]', '') == 'sqlserver'
 							or conn.type:lower():gsub('[%s%-_]', '') == 'mssql' then
-							table.insert(lines, string.format('          %s  Dashboard', subitem_icon))
+							sub_item(subitem_icon, 'Dashboard', 'table_dashboard')
 						end
-						table.insert(lines, string.format("          %s  %s", pinned[table_name] and '󰐃' or '󰐄',
-							pinned[table_name] and 'Unpin from dashboard' or 'Pin to dashboard'))
-						table.insert(lines, string.format("          %s  Columns", subitem_icon))
-						table.insert(lines, string.format("          %s  List (200 rows)", subitem_icon))
-						table.insert(lines, string.format("          %s  Primary Keys", subitem_icon))
-						table.insert(lines, string.format("          %s  Foreign Keys", subitem_icon))
-						table.insert(lines, string.format("          %s  Indexes", subitem_icon))
-						table.insert(lines, string.format("          %s  CREATE Table", subitem_icon))
-						table.insert(lines, string.format("          %s  UPDATE Template", subitem_icon))
-						table.insert(lines, string.format("          %s  DROP Table", subitem_icon))
-						table.insert(lines, string.format("          %s  DELETE Records", subitem_icon))
+						sub_item(pinned[table_name] and '󰐃' or '󰐄',
+							pinned[table_name] and 'Unpin from dashboard' or 'Pin to dashboard', 'table_pin')
+						sub_item(subitem_icon, "Columns", "table_columns")
+						sub_item(subitem_icon, "List (200 rows)", "table_list")
+						sub_item(subitem_icon, "Primary Keys", "table_pks")
+						sub_item(subitem_icon, "Foreign Keys", "table_fks")
+						sub_item(subitem_icon, "Indexes", "table_indexes")
+						sub_item(subitem_icon, "CREATE Table", "table_create")
+						sub_item(subitem_icon, "UPDATE Template", "table_update")
+						sub_item(subitem_icon, "DROP Table", "table_drop")
+						sub_item(subitem_icon, "DELETE Records", "table_delete_records")
 					end
 				end
 
@@ -1118,10 +1052,8 @@ local function build_explorer_content()
 					local temp_expanded = expanded[temp_key]
 					local temp_arrow = get_arrow_icon(temp_expanded)
 					local temp_folder_icon = get_node_icon("temp_tables")
-					table.insert(
-						lines,
-						string.format("      %s %s  Temp Tables (%d)", temp_arrow, temp_folder_icon, #temp_tables_list)
-					)
+					add(string.format("      %s %s  Temp Tables (%d)", temp_arrow, temp_folder_icon, #temp_tables_list),
+						{ type = "temp_tables", conn_name = conn.name })
 
 					if temp_expanded then
 						local temp_table_icon = get_node_icon("temp_table")
@@ -1129,14 +1061,16 @@ local function build_explorer_content()
 							local tt_key = conn_key .. ":temp_table:" .. tt_name
 							local tt_expanded = expanded[tt_key]
 							local tt_arrow = get_arrow_icon(tt_expanded)
-							table.insert(lines, string.format("        %s %s  %s", tt_arrow, temp_table_icon, tt_name))
+							add(string.format("        %s %s  %s", tt_arrow, temp_table_icon, tt_name),
+								{ type = "temp_table", conn_name = conn.name, table_name = tt_name })
 
 							if tt_expanded then
 								local subitem_icon = get_node_icon("table_subitem")
-								table.insert(lines, string.format("              %s  Columns", subitem_icon))
-								table.insert(lines, string.format("              %s  List (200 rows)", subitem_icon))
-								table.insert(lines, string.format("              %s  CREATE Table", subitem_icon))
-								table.insert(lines, string.format("              %s  DROP Table", subitem_icon))
+								for _, item in ipairs({ { "Columns", "temp_columns" }, { "List (200 rows)", "temp_list" },
+									{ "CREATE Table", "temp_create" }, { "DROP Table", "temp_drop" } }) do
+									add(string.format("              %s  %s", subitem_icon, item[1]),
+										{ type = item[2], conn_name = conn.name, table_name = tt_name })
+								end
 							end
 						end
 					end
@@ -1150,7 +1084,8 @@ local function build_explorer_content()
 				local views_expanded = expanded[views_key]
 				local views_arrow = get_arrow_icon(views_expanded)
 				local views_icon = get_node_icon("views")
-				table.insert(lines, string.format("    %s %s  Views (%d)", views_arrow, views_icon, #views_list))
+				add(string.format("    %s %s  Views (%d)", views_arrow, views_icon, #views_list),
+					{ type = "views", conn_name = conn.name })
 
 				if views_expanded then
 					local view_icon = get_node_icon("view")
@@ -1158,14 +1093,16 @@ local function build_explorer_content()
 						local vkey = conn_key .. ":view:" .. view_name
 						local vexpanded = expanded[vkey]
 						local varrow = get_arrow_icon(vexpanded)
-						table.insert(lines, string.format("      %s %s  %s", varrow, view_icon, view_name))
+						add(string.format("      %s %s  %s", varrow, view_icon, view_name),
+							{ type = "view", conn_name = conn.name, view_name = view_name })
 
 						if vexpanded then
 							local subitem_icon = get_node_icon("table_subitem")
-							table.insert(lines, string.format("          %s  ALTER", subitem_icon))
-							table.insert(lines, string.format("          %s  CREATE", subitem_icon))
-							table.insert(lines, string.format("          %s  DROP View", subitem_icon))
-							table.insert(lines, string.format("          %s  List (200 rows)", subitem_icon))
+							for _, item in ipairs({ { "ALTER", "view_alter" }, { "CREATE", "view_create" },
+								{ "DROP View", "view_drop" }, { "List (200 rows)", "view_list" } }) do
+								add(string.format("          %s  %s", subitem_icon, item[1]),
+									{ type = item[2], conn_name = conn.name, view_name = view_name })
+							end
 						end
 					end
 				end
@@ -1178,10 +1115,8 @@ local function build_explorer_content()
 				local procs_expanded = expanded[procs_key]
 				local procs_arrow = get_arrow_icon(procs_expanded)
 				local procs_icon = get_node_icon("procedures")
-				table.insert(
-					lines,
-					string.format("    %s %s  Stored Procedures (%d)", procs_arrow, procs_icon, #procs_list)
-				)
+				add(string.format("    %s %s  Stored Procedures (%d)", procs_arrow, procs_icon, #procs_list),
+					{ type = "procedures", conn_name = conn.name })
 
 				if procs_expanded then
 					local proc_icon = get_node_icon("procedure")
@@ -1189,14 +1124,16 @@ local function build_explorer_content()
 						local pkey = conn_key .. ":procedure:" .. proc_name
 						local pexpanded = expanded[pkey]
 						local parrow = get_arrow_icon(pexpanded)
-						table.insert(lines, string.format("      %s %s  %s", parrow, proc_icon, proc_name))
+						add(string.format("      %s %s  %s", parrow, proc_icon, proc_name),
+							{ type = "procedure", conn_name = conn.name, proc_name = proc_name })
 
 						if pexpanded then
 							local subitem_icon = get_node_icon("table_subitem")
-							table.insert(lines, string.format("          %s  Parameters", subitem_icon))
-							table.insert(lines, string.format("          %s  EXECUTE", subitem_icon))
-							table.insert(lines, string.format("          %s  ALTER", subitem_icon))
-							table.insert(lines, string.format("          %s  DROP Procedure", subitem_icon))
+							for _, item in ipairs({ { "Parameters", "proc_params" }, { "EXECUTE", "proc_execute" },
+								{ "ALTER", "proc_alter" }, { "DROP Procedure", "proc_drop" } }) do
+								add(string.format("          %s  %s", subitem_icon, item[1]),
+									{ type = item[2], conn_name = conn.name, proc_name = proc_name })
+							end
 						end
 					end
 				end
@@ -1209,7 +1146,8 @@ local function build_explorer_content()
 				local funcs_expanded = expanded[funcs_key]
 				local funcs_arrow = get_arrow_icon(funcs_expanded)
 				local funcs_icon = get_node_icon("functions")
-				table.insert(lines, string.format("    %s %s  Functions (%d)", funcs_arrow, funcs_icon, #funcs_list))
+				add(string.format("    %s %s  Functions (%d)", funcs_arrow, funcs_icon, #funcs_list),
+					{ type = "functions", conn_name = conn.name })
 
 				if funcs_expanded then
 					local func_icon = get_node_icon("function")
@@ -1217,14 +1155,16 @@ local function build_explorer_content()
 						local fkey = conn_key .. ":function:" .. func_name
 						local fexpanded = expanded[fkey]
 						local farrow = get_arrow_icon(fexpanded)
-						table.insert(lines, string.format("      %s %s  %s", farrow, func_icon, func_name))
+						add(string.format("      %s %s  %s", farrow, func_icon, func_name),
+							{ type = "function", conn_name = conn.name, func_name = func_name })
 
 						if fexpanded then
 							local subitem_icon = get_node_icon("table_subitem")
-							table.insert(lines, string.format("          %s  Parameters", subitem_icon))
-							table.insert(lines, string.format("          %s  EXECUTE", subitem_icon))
-							table.insert(lines, string.format("          %s  ALTER", subitem_icon))
-							table.insert(lines, string.format("          %s  DROP Function", subitem_icon))
+							for _, item in ipairs({ { "Parameters", "func_params" }, { "EXECUTE", "func_execute" },
+								{ "ALTER", "func_alter" }, { "DROP Function", "func_drop" } }) do
+								add(string.format("          %s  %s", subitem_icon, item[1]),
+									{ type = item[2], conn_name = conn.name, func_name = func_name })
+							end
 						end
 					end
 				end
@@ -1232,10 +1172,10 @@ local function build_explorer_content()
 		end
 	end
 
-	table.insert(lines, "")
-	table.insert(lines, "<CR> expand · o open · q close")
+	add("")
+	add("<CR> expand · o open · q close")
 
-	return lines
+	return lines, rows
 end
 
 ---Apply syntax highlighting to connection status icons and counts
@@ -1589,7 +1529,8 @@ refresh_explorer = function()
 		cursor_pos = vim.api.nvim_win_get_cursor(explorer_win)
 	end
 
-	local lines = build_explorer_content()
+	local lines, rows = build_explorer_content()
+	explorer_rows = rows
 
 	vim.bo[explorer_buf].modifiable = true
 	vim.api.nvim_buf_set_lines(explorer_buf, 0, -1, false, lines)
@@ -1928,240 +1869,6 @@ local function handle_tmp_buffer_save(bufnr)
 	return true -- Prevent default save behavior
 end
 
----Parse line to extract connection and node information using string splitting
----@param line string Line content
----@param line_num number Line number
----@return table? info Parsed information {type, conn_name, node_type}
-function parse_line(line, line_num)
-	if not line or line == "" or line_num <= 2 then
-		return nil -- Header lines
-	end
-
-	-- Check indentation to determine depth
-	local indent = line:match("^(%s*)")
-	local indent_level = #indent
-
-	-- Remove leading whitespace and split on spaces
-	local trimmed = line:gsub("^%s+", "")
-	local parts = vim.split(trimmed, " ", { trimempty = true })
-
-	if #parts == 0 then
-		return nil
-	end
-
-	-- Parse parts sequentially: [status] [arrow] [icon] [name...] [metadata]
-	-- This approach handles multi-byte UTF-8 correctly and avoids regex
-	local idx = 1
-	local status, arrow, icon, name, metadata
-
-	-- Check for status symbol
-	if idx <= #parts and is_status(parts[idx]) then
-		status = parts[idx]
-		idx = idx + 1
-	end
-
-	-- Check for arrow
-	if idx <= #parts and is_arrow(parts[idx]) then
-		arrow = parts[idx]
-		idx = idx + 1
-	end
-
-	-- Next part should be icon
-	if idx <= #parts then
-		icon = parts[idx]
-		idx = idx + 1
-	else
-		return nil -- No icon found
-	end
-
-	-- Collect all remaining parts as name
-	local name_parts = {}
-	for i = idx, #parts do
-		table.insert(name_parts, parts[i])
-	end
-
-	if #name_parts == 0 then
-		return nil -- No name found
-	end
-
-	-- Check if last part is metadata (e.g., "(2)")
-	if is_metadata(name_parts[#name_parts]) then
-		metadata = name_parts[#name_parts]
-		table.remove(name_parts, #name_parts)
-	end
-	if name_parts[#name_parts] == '󰐃' then table.remove(name_parts) end
-
-	-- Join name parts with spaces and trim
-	name = table.concat(name_parts, " ")
-	name = vim.trim(name) -- Remove leading/trailing whitespace
-
-	if not name or name == "" then
-		return nil
-	end
-
-	-- For top-level items (connections), denormalize the name
-	-- For child items, keep the name as-is (it may have spaces)
-	local lookup_name = name
-	if indent_level < 4 then
-		-- Top-level connection - denormalize
-		lookup_name = denormalize_name(name)
-	end
-
-	-- Determine type based on indent level and name
-	if indent_level >= 4 then
-		-- This is a child node - need to find parent
-		-- Check well-known section folder names first (order matters: specific before general)
-		if name:match("New") and name:match("Query") then
-			local parent_conn = find_parent_connection(line_num)
-			if parent_conn then
-				return { type = "new_query", conn_name = parent_conn }
-			end
-		elseif name == "Dashboard" and indent_level == 4 then
-			local parent_conn = find_parent_connection(line_num)
-			if parent_conn then
-				return { type = "dashboard", conn_name = parent_conn }
-			end
-		elseif name:match("Buffers") then
-			local parent_conn = find_parent_connection(line_num)
-			if parent_conn then
-				return { type = "buffers", conn_name = parent_conn }
-			end
-		elseif name == "Temp Tables" and metadata then
-			-- "Temp Tables" is nested under the Tables section (check before generic "Tables")
-			local parent_info = find_parent_info(line_num)
-			if parent_info and parent_info.type == "tables" then
-				return { type = "temp_tables", conn_name = parent_info.conn_name }
-			end
-		elseif name == "Tables" and metadata and indent_level == 4 then
-			local parent_conn = find_parent_connection(line_num)
-			if parent_conn then
-				return { type = "tables", conn_name = parent_conn }
-			end
-		elseif name == "Views" and metadata then
-			local parent_conn = find_parent_connection(line_num)
-			if parent_conn then
-				return { type = "views", conn_name = parent_conn }
-			end
-		elseif name == "Stored Procedures" and metadata then
-			local parent_conn = find_parent_connection(line_num)
-			if parent_conn then
-				return { type = "procedures", conn_name = parent_conn }
-			end
-		elseif name == "Functions" and metadata then
-			local parent_conn = find_parent_connection(line_num)
-			if parent_conn then
-				return { type = "functions", conn_name = parent_conn }
-			end
-		elseif name:match("Saved") then
-			local parent_conn = find_parent_connection(line_num)
-			if parent_conn then
-				return { type = "saved", conn_name = parent_conn }
-			end
-		else
-			-- Individual items and sub-items — use parent_info to determine type
-			local parent_info = find_parent_info(line_num)
-			if parent_info then
-				if parent_info.type == "buffers" then
-					if name:match("Results") and metadata then
-						return { type = "result_item", conn_name = parent_info.conn_name, line_num = line_num }
-					end
-					return { type = "buffer_item", conn_name = parent_info.conn_name, buffer_name = name }
-				elseif parent_info.type == "buffer_item" then
-					if name:match("Results") and metadata then
-						return { type = "result_item", conn_name = parent_info.conn_name, line_num = line_num }
-					end
-				elseif parent_info.type == "tables" then
-					return { type = "table", conn_name = parent_info.conn_name, table_name = name }
-				elseif parent_info.type == "saved" then
-					return { type = "saved_query_item", conn_name = parent_info.conn_name, query_name = name }
-				elseif parent_info.type == "table" then
-					-- Table sub-items
-					if name == 'Dashboard' then
-						return { type = 'table_dashboard', conn_name = parent_info.conn_name, table_name = parent_info.table_name }
-					elseif name == 'Pin to dashboard' or name == 'Unpin from dashboard' then
-						return { type = 'table_pin', conn_name = parent_info.conn_name, table_name = parent_info.table_name }
-					elseif name:match("Columns") then
-						return { type = "table_columns", conn_name = parent_info.conn_name, table_name = parent_info.table_name }
-					elseif name:match("List") then
-						return { type = "table_list", conn_name = parent_info.conn_name, table_name = parent_info.table_name }
-					elseif name:match("Primary") then
-						return { type = "table_pks", conn_name = parent_info.conn_name, table_name = parent_info.table_name }
-					elseif name:match("Foreign") then
-						return { type = "table_fks", conn_name = parent_info.conn_name, table_name = parent_info.table_name }
-					elseif name:match("Indexes") then
-						return { type = "table_indexes", conn_name = parent_info.conn_name, table_name = parent_info.table_name }
-					elseif name:match("CREATE") then
-						return { type = "table_create", conn_name = parent_info.conn_name, table_name = parent_info.table_name }
-					elseif name:match("UPDATE") then
-						return { type = "table_update", conn_name = parent_info.conn_name, table_name = parent_info.table_name }
-					elseif name:match("DROP") then
-						return { type = "table_drop", conn_name = parent_info.conn_name, table_name = parent_info.table_name }
-					elseif name:match("DELETE") then
-						return { type = "table_delete_records", conn_name = parent_info.conn_name, table_name = parent_info.table_name }
-					end
-				-- ─── New object type parents ────────────────────────────────────
-				elseif parent_info.type == "temp_tables" then
-					return { type = "temp_table", conn_name = parent_info.conn_name, table_name = name }
-				elseif parent_info.type == "temp_table" then
-					-- Temp table sub-items
-					if name:match("Columns") then
-						return { type = "temp_columns", conn_name = parent_info.conn_name, table_name = parent_info.table_name }
-					elseif name:match("List") then
-						return { type = "temp_list", conn_name = parent_info.conn_name, table_name = parent_info.table_name }
-					elseif name:match("CREATE") then
-						return { type = "temp_create", conn_name = parent_info.conn_name, table_name = parent_info.table_name }
-					elseif name:match("DROP") then
-						return { type = "temp_drop", conn_name = parent_info.conn_name, table_name = parent_info.table_name }
-					end
-				elseif parent_info.type == "views" then
-					return { type = "view", conn_name = parent_info.conn_name, view_name = name }
-				elseif parent_info.type == "view" then
-					-- View sub-items
-					if name:match("ALTER") then
-						return { type = "view_alter", conn_name = parent_info.conn_name, view_name = parent_info.view_name }
-					elseif name:match("CREATE") then
-						return { type = "view_create", conn_name = parent_info.conn_name, view_name = parent_info.view_name }
-					elseif name:match("DROP") then
-						return { type = "view_drop", conn_name = parent_info.conn_name, view_name = parent_info.view_name }
-					elseif name:match("[Ll]ist") then
-						return { type = "view_list", conn_name = parent_info.conn_name, view_name = parent_info.view_name }
-					end
-				elseif parent_info.type == "procedures" then
-					return { type = "procedure", conn_name = parent_info.conn_name, proc_name = name }
-				elseif parent_info.type == "procedure" then
-					-- Procedure sub-items
-					if name:match("Parameters") then
-						return { type = "proc_params", conn_name = parent_info.conn_name, proc_name = parent_info.proc_name }
-					elseif name:match("EXECUTE") then
-						return { type = "proc_execute", conn_name = parent_info.conn_name, proc_name = parent_info.proc_name }
-					elseif name:match("ALTER") then
-						return { type = "proc_alter", conn_name = parent_info.conn_name, proc_name = parent_info.proc_name }
-					elseif name:match("DROP") then
-						return { type = "proc_drop", conn_name = parent_info.conn_name, proc_name = parent_info.proc_name }
-					end
-				elseif parent_info.type == "functions" then
-					return { type = "function", conn_name = parent_info.conn_name, func_name = name }
-				elseif parent_info.type == "function" then
-					-- Function sub-items
-					if name:match("Parameters") then
-						return { type = "func_params", conn_name = parent_info.conn_name, func_name = parent_info.func_name }
-					elseif name:match("EXECUTE") then
-						return { type = "func_execute", conn_name = parent_info.conn_name, func_name = parent_info.func_name }
-					elseif name:match("ALTER") then
-						return { type = "func_alter", conn_name = parent_info.conn_name, func_name = parent_info.func_name }
-					elseif name:match("DROP") then
-						return { type = "func_drop", conn_name = parent_info.conn_name, func_name = parent_info.func_name }
-					end
-				end
-			end
-		end
-	else
-		-- Top-level item - likely a connection
-		return { type = "connection", conn_name = lookup_name }
-	end
-
-	return nil
-end
 
 ---Generate metadata query based on type
 ---@param connection table Database connection
@@ -3134,7 +2841,7 @@ local function handle_open(line_num)
 		return
 	end
 
-	local info = parse_line(line, line_num)
+	local info = node_at(line_num)
 	if not info then
 		return
 	end
@@ -3192,7 +2899,7 @@ local function handle_open(line_num)
 		local lines = vim.api.nvim_buf_get_lines(explorer_buf, 0, -1, false)
 		local parent_line = lines[info.line_num - 1]
 		if parent_line then
-			local parent_info = parse_line(parent_line, info.line_num - 1)
+			local parent_info = node_at(info.line_num - 1)
 			if parent_info and parent_info.type == "buffer_item" then
 				-- Get the buffer info
 				local conn = connections.get_connection(info.conn_name)
@@ -3380,7 +3087,7 @@ local function handle_enter(line_num)
 		return
 	end
 
-	local info = parse_line(line, line_num)
+	local info = node_at(line_num)
 	if not info then
 		return
 	end
@@ -3750,7 +3457,7 @@ function M.start()
 		if pin_key then
 			vim.keymap.set('n', pin_key, function()
 				local line = vim.api.nvim_get_current_line()
-				local info = parse_line(line, vim.fn.line('.'))
+				local info = node_at(vim.fn.line('.'))
 				if info and (info.type == 'table' or info.type == 'table_pin') then
 					M.toggle_pin(info)
 				else
@@ -3775,7 +3482,7 @@ function M.start()
 			local line_num = vim.fn.line(".")
 			local lines = vim.api.nvim_buf_get_lines(explorer_buf, 0, -1, false)
 			local line = lines[line_num]
-			local info = parse_line(line, line_num)
+			local info = node_at(line_num)
 
 			if info and (info.type == "buffer_item" or info.type == "saved_query_item") then
 				local filename = info.buffer_name or info.query_name
@@ -3790,7 +3497,7 @@ function M.start()
 			local line_num = vim.fn.line(".")
 			local lines = vim.api.nvim_buf_get_lines(explorer_buf, 0, -1, false)
 			local line = lines[line_num]
-			local info = parse_line(line, line_num)
+			local info = node_at(line_num)
 
 			if info and (info.type == "buffer_item" or info.type == "saved_query_item") then
 				local filename = info.buffer_name or info.query_name
@@ -3822,7 +3529,7 @@ function M.start()
 			local line_num = vim.fn.line(".")
 			local lines = vim.api.nvim_buf_get_lines(explorer_buf, 0, -1, false)
 			local line = lines[line_num]
-			local info = parse_line(line, line_num)
+			local info = node_at(line_num)
 
 			if info and info.type == "saved_query_item" then
 				local filename = info.query_name
@@ -4609,7 +4316,7 @@ function M._visual_delete()
 	for line_num = start_line, end_line do
 		if line_num > 0 and line_num <= #lines then
 			local line = lines[line_num]
-			local info = parse_line(line, line_num)
+			local info = node_at(line_num)
 
 			if info and (info.type == "buffer_item" or info.type == "saved_query_item") then
 				local filename = info.buffer_name or info.query_name
@@ -4638,23 +4345,20 @@ M._generate_object_script = generate_object_script
 M._fetch_definition_script = fetch_definition_script
 M._get_db_icon = get_db_icon
 M._get_node_icon = get_node_icon
-M._parse_line = parse_line
-M._find_parent_info = find_parent_info
 M._cleanup_invalid_buffers = cleanup_invalid_buffers
 M._remove_buffer_from_tracking = remove_buffer_from_tracking
 M._get_connection_tmp_dir = get_connection_tmp_dir
 M._get_connection_queries_dir = get_connection_queries_dir
-M._normalize_name = normalize_name
-M._denormalize_name = denormalize_name
-M._is_arrow = is_arrow
-M._is_status = is_status
-M._is_metadata = is_metadata
 M._handle_enter = handle_enter
 M._handle_open = handle_open
 
 -- Test helpers
-M._set_explorer_buf = function(bufnr)
+---Test seam: use a buffer as the explorer, with the nodes its lines show
+---@param bufnr integer?
+---@param rows table<integer, table>?
+M._set_explorer_buf = function(bufnr, rows)
 	explorer_buf = bufnr
+	explorer_rows = rows or {}
 end
 
 M._set_active_connection = function(conn)
@@ -4683,5 +4387,8 @@ function M.collapse_connection(conn_name)
 	local conn_key = "conn:" .. conn_name
 	expanded[conn_key] = false
 end
+
+M._build = build_explorer_content
+M._node_at = node_at
 
 return M

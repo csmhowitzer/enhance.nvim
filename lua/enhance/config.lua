@@ -28,7 +28,7 @@ local M = {}
 
 ---@class StatusLineConfig
 ---@field enabled boolean Enable status line display (default: true)
----@field position string Position of status line: 'top' | 'bottom' | 'none' (default: 'top')
+---@field position string Position of status line: 'winbar' | 'top' | 'bottom' | 'none' (default: 'winbar')
 ---@field highlights StatusLineHighlights Highlight groups for different parts of status line
 
 ---Get default configuration
@@ -64,7 +64,7 @@ function M.defaults()
     },
     status_line = {
       enabled = true,
-      position = "top",  -- 'top' | 'bottom' | 'none'
+      position = "winbar",  -- 'winbar' (the results window's bar) | 'top' | 'bottom' (buffer lines) | 'none'
       highlights = {
         label = "EnhanceStatusLabel",
         value = "EnhanceStatusValue",
@@ -389,8 +389,8 @@ function M.validate_config(config)
     return false, 'ui.results_position must be split, vsplit or tab'
   end
   if type(config.status_line) ~= 'table' or type(config.status_line.enabled) ~= 'boolean'
-      or not vim.tbl_contains({ 'top', 'bottom', 'none' }, config.status_line.position) then
-    return false, 'status_line requires an enabled boolean and top, bottom or none position'
+      or not vim.tbl_contains({ 'winbar', 'top', 'bottom', 'none' }, config.status_line.position) then
+    return false, 'status_line requires an enabled boolean and winbar, top, bottom or none position'
   end
   -- Allow connections = {} for testing, but validate each connection
   if #config.connections > 0 then

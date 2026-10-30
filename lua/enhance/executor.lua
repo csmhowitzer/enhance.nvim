@@ -136,6 +136,7 @@ end
 ---@param query_bufnr number? Optional query buffer number (for associating results)
 function M.execute(connection, query, query_bufnr)
   local db_type = connection.type:lower():gsub("[%s%-_]", "")
+  require("enhance.progress").start(query_bufnr, connection.name) -- "Running on … 1.2s" until results show
 
   if db_type == "sqlite" then
     M.execute_sqlite(connection, query, query_bufnr)

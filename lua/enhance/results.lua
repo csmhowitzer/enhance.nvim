@@ -84,6 +84,46 @@ local function generate_status_line(metadata)
   return { info, separator }, highlights
 end
 
+---The status line as a window bar: the same parts, each in its highlight group
+---@param metadata table
+---@param config table
+---@return string
+local function winbar_text(metadata, config)
+  local info, highlights = generate_status_line(metadata)
+  local groups = (config.status_line and config.status_line.highlights) or {}
+  local out = { ' ' }
+  for _, hl in ipairs(highlights) do
+    local text = info[1]:sub(hl.start_col + 1, hl.end_col):gsub('%%', '%%%%')
+    local group = groups[hl.type]
+    out[#out + 1] = (group and ('%#' .. group .. '#') or '%*') .. text
+  end
+  return table.concat(out)
+end
+
+---Show a results buffer's window bar in whichever window shows it, and clear it when the window
+---switches to another buffer (the bar is window-local)
+---@param buf integer
+local function follow_winbar(buf)
+  if result_state.get(buf, 'enhance_winbar_autocmds') then return end
+  result_state.set(buf, 'enhance_winbar_autocmds', true)
+  local function set(win, value)
+    pcall(vim.api.nvim_set_option_value, 'winbar', value, { scope = 'local', win = win })
+  end
+  vim.api.nvim_create_autocmd('BufWinEnter', {
+    buffer = buf,
+    callback = function()
+      local text = result_state.get(buf, 'enhance_winbar')
+      if text then set(vim.api.nvim_get_current_win(), text) end
+    end,
+  })
+  vim.api.nvim_create_autocmd('BufWinLeave', {
+    buffer = buf,
+    callback = function()
+      for _, win in ipairs(vim.fn.win_findbuf(buf)) do set(win, '') end
+    end,
+  })
+end
+
 ---Apply highlight to status line in buffer
 ---@param bufnr number Buffer number
 ---@param config table Plugin configuration
@@ -423,6 +463,16 @@ function M.display(lines, connection, query_bufnr, metadata)
 
     -- Track the results window
     explorer.set_results_window(results_win)
+  end
+
+  -- The query is done: drop its "Running…" bar; the status goes in the results window's bar
+  if query_bufnr then require('enhance.progress').stop(query_bufnr) end
+  local winbar = metadata and config.status_line and config.status_line.enabled
+    and config.status_line.position == 'winbar' and winbar_text(metadata, config) or nil
+  result_state.set(buf, 'enhance_winbar', winbar)
+  if winbar then follow_winbar(buf) end
+  if results_win and vim.api.nvim_win_is_valid(results_win) then
+    pcall(vim.api.nvim_set_option_value, 'winbar', winbar or '', { scope = 'local', win = results_win })
   end
 
   -- Set buffer-local window options for results window

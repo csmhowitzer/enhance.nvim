@@ -137,3 +137,31 @@ describe("enhance.explorer parsing", function()
   end)
 end)
 
+
+describe('explorer colours', function()
+  local explorer = require('enhance.explorer')
+  local function groups(line, node)
+    local out = {}
+    for _, span in ipairs(explorer._line_spans(line, node)) do
+      out[#out + 1] = line:sub(span[1] + 1, span[2]) .. '=' .. span[3]
+    end
+    return out
+  end
+
+  it('colours the status mark, the database icon and the count separately', function()
+    assert.same({ '✗=EnhanceDisconnected', '󰘐=EnhanceExplorerConnection' },
+      groups('✗ ▶ 󰘐 AcculynxDB-Dev', { type = 'connection', conn_name = 'AcculynxDB-Dev' }))
+    assert.same({ '✓=EnhanceConnected', '\u{E7C4}=EnhanceExplorerConnection' },
+      groups('✓ ▼ \u{E7C4} example.db', { type = 'connection', conn_name = 'example.db' }))
+    assert.same({ '󰓱=EnhanceExplorerFolder', '(41)=EnhanceCount' },
+      groups('    ▶ 󰓱  Tables (41)', { type = 'tables', conn_name = 'x' }))
+  end)
+
+  it('colours items, actions, results and pins by node type, not by their text', function()
+    assert.same({ '󰓫=EnhanceExplorerItem' }, groups('      ▶ 󰓫  Playlist', { type = 'table', table_name = 'Playlist' }))
+    assert.same({ '󰓫=EnhanceExplorerAction' }, groups('          󰓫  Columns', { type = 'table_columns' }))
+    assert.same({ '󰙮=EnhanceExplorerResult' }, groups('          󰙮  Results (12:00:00)', { type = 'result_item' }))
+    assert.same({ '󰓫=EnhanceExplorerItem', '󰐃=EnhanceExplorerPin' },
+      groups('      ▶ 󰓫  Artists 󰐃', { type = 'table', table_name = 'Artists' }))
+  end)
+end)

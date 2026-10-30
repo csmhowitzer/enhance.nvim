@@ -1195,15 +1195,15 @@ local function build_explorer_content()
 	return lines, rows, spans
 end
 
----Icon colour per node type: folders blue, items cyan, actions orange, results purple
+---Icon colour per node type: connections and folders (structure), items (muted), actions, results
 local ICON_GROUP = {
-	connection = "EnhanceIconYellow",
-	new_query = "EnhanceIconBlue", dashboard = "EnhanceIconBlue", buffers = "EnhanceIconBlue",
-	saved = "EnhanceIconBlue", tables = "EnhanceIconBlue", temp_tables = "EnhanceIconBlue",
-	views = "EnhanceIconBlue", procedures = "EnhanceIconBlue", functions = "EnhanceIconBlue",
-	table = "EnhanceIconCyan", temp_table = "EnhanceIconCyan", view = "EnhanceIconCyan",
-	procedure = "EnhanceIconCyan", ["function"] = "EnhanceIconCyan", saved_query_item = "EnhanceIconCyan",
-	buffer_item = "EnhanceIconCyan", result_item = "EnhanceIconPurple",
+	connection = "EnhanceExplorerConnection",
+	new_query = "EnhanceExplorerFolder", dashboard = "EnhanceExplorerFolder", buffers = "EnhanceExplorerFolder",
+	saved = "EnhanceExplorerFolder", tables = "EnhanceExplorerFolder", temp_tables = "EnhanceExplorerFolder",
+	views = "EnhanceExplorerFolder", procedures = "EnhanceExplorerFolder", functions = "EnhanceExplorerFolder",
+	table = "EnhanceExplorerItem", temp_table = "EnhanceExplorerItem", view = "EnhanceExplorerItem",
+	procedure = "EnhanceExplorerItem", ["function"] = "EnhanceExplorerItem", saved_query_item = "EnhanceExplorerItem",
+	buffer_item = "EnhanceExplorerItem", result_item = "EnhanceExplorerResult",
 }
 
 ---Colour spans of one explorer line, from the node it shows: { start_col, end_col, group } (0-based)
@@ -1215,25 +1215,32 @@ line_spans = function(line, node)
 	if not node then return out end
 	-- layout: [indent] [✓|✗ ] [▶|▼ ] icon  name [(count)] [pin]
 	local col = #line:match("^%s*")
-	local status = line:sub(col + 1):match("^([✓✗]) ")
+	---The multi-byte mark at `col` followed by a space, if it is one of `marks` (Lua character classes
+	---match single bytes, so [✓✗] can't be used)
+	local function mark_at(marks)
+		for _, mark in ipairs(marks) do
+			if line:sub(col + 1, col + #mark + 1) == mark .. " " then return mark end
+		end
+	end
+	local status = mark_at({ "✓", "✗" })
 	if status then
 		table.insert(out, { col, col + #status, status == "✓" and "EnhanceConnected" or "EnhanceDisconnected" })
 		col = col + #status + 1
 	end
-	local arrow = line:sub(col + 1):match("^([▶▼]) ")
+	local arrow = mark_at({ "▶", "▼" })
 	if arrow then col = col + #arrow + 1 end
 	local icon = line:sub(col + 1):match("^(%S+)")
 	local group = ICON_GROUP[node.type]
 	if node.type == "buffer_item" and node.has_results then
-		group = "EnhanceIconOrange"
+		group = "EnhanceExplorerAction"
 	elseif not group and node.type ~= "table_pin" then
-		group = "EnhanceIconOrange" -- actions under a table, view, procedure or function
+		group = "EnhanceExplorerAction" -- actions under a table, view, procedure or function
 	end
 	if icon and group then table.insert(out, { col, col + #icon, group }) end
 	local count_start, count_end = line:find("%(%d+%)$")
 	if count_start then table.insert(out, { count_start - 1, count_end, "EnhanceCount" }) end
 	local pin = line:find("󰐃", 1, true)
-	if pin then table.insert(out, { pin - 1, pin - 1 + #"󰐃", "EnhanceIconYellow" }) end
+	if pin then table.insert(out, { pin - 1, pin - 1 + #"󰐃", "EnhanceExplorerPin" }) end
 	return out
 end
 
@@ -1281,10 +1288,10 @@ local function frame(lines, rows, spans, width, height)
 	for r = 1, #out do -- the border itself
 		local line = out[r]
 		if line:sub(1, #side) == side then
-			table.insert(out_spans, { r, 0, #side, "FloatBorder" })
-			table.insert(out_spans, { r, #line - #side, #line, "FloatBorder" })
+			table.insert(out_spans, { r, 0, #side, "EnhanceExplorerBorder" })
+			table.insert(out_spans, { r, #line - #side, #line, "EnhanceExplorerBorder" })
 		else
-			table.insert(out_spans, { r, 0, #line, "FloatBorder" })
+			table.insert(out_spans, { r, 0, #line, "EnhanceExplorerBorder" })
 		end
 	end
 	return out, out_rows, out_spans
@@ -4210,6 +4217,7 @@ function M.collapse_connection(conn_name)
 end
 
 M._node_at = node_at
+M._line_spans = function(line, node) return line_spans(line, node) end
 ---Test seam: the first line showing a node of this type, as currently rendered
 M._line_of_type = function(kind)
 	local _, rows = render()

@@ -193,7 +193,7 @@ require("enhance").setup({
 | `syntax.all_sql_files` | boolean | `false` | Also use the T-SQL colours for every other `.sql` file, except buffers tied to another engine |
 | `ui.results_position` | string | `"split"` | Results window position |
 | `ui.show_query_time` | boolean | `true` | Show query execution time |
-| `ui.dashboard.card_border` | string | `"EnhanceDashboardBorder"` | Highlight group for database dashboard card borders (defaults to purple `#cba6f7`) |
+| `ui.dashboard.card_border` | string | `"EnhanceDashboardBorder"` | Highlight group for database dashboard card borders (defaults to the theme's float border colour) |
 | `status_line.enabled` | boolean | `true` | Enable status line in results |
 | `status_line.position` | string | `"winbar"` | Where the results status (rows, time, connection) goes: `"winbar"` (the results window's bar, so it never scrolls away or gets copied with the data), `"top"` / `"bottom"` (lines in the results buffer), `"none"` |
 
@@ -690,17 +690,18 @@ require("enhance").setup({
 
 | Group | Used for | Default colour from |
 |---|---|---|
-| `EnhanceStatusLabel` / `Value` / `Connection` / `DBType` / `Timestamp` / `Separator` | results status line | `Function` / `String` / `Operator` / `Statement` / `Type` / `Comment` |
-| `EnhanceLineNumber`, `EnhanceLineNumberAccent` | result row numbers, every 5th row | `LineNr`, `Statement` |
-| `EnhanceCursorLine`, `EnhanceCursorLineAccent` | current result row | `CursorLine` (accent tinted with `Statement`) |
-| `EnhanceNull`, `EnhanceJsonCell` (italic), `EnhanceNumberCell`, `EnhanceDateCell` | result cells | `Type`, `Operator`, `Number`, `Statement` |
+| `EnhanceStatusLabel` / `Value` / `Connection` / `DBType` / `Timestamp` / `Separator` | results status bar | `Comment` / `Normal` (bold) / `Function` / `Comment` / `Comment` / `Comment` |
+| `EnhanceLineNumber`, `EnhanceLineNumberAccent` | result row numbers, every 5th row | `LineNr`, `Function` |
+| `EnhanceCursorLine`, `EnhanceCursorLineAccent` | current result row | `CursorLine` (accent tinted with `Function`) |
+| `EnhanceNull`, `EnhanceJsonCell` (italic), `EnhanceNumberCell`, `EnhanceDateCell` | result cells | `Comment`, `Operator`, `Number`, `Statement` |
 | `EnhanceError` | query errors | `DiagnosticError` |
-| `EnhanceJsonBorder` / `Title` / `Footer` | JSON viewer | `Type` / `String` / `Operator` |
-| `EnhanceExplorerTitle`, `EnhanceConnected`, `EnhanceDisconnected`, `EnhanceCount` | explorer header, status and counts | `Title`, `DiagnosticOk`, `Comment`, `Comment` |
-| `EnhanceIconYellow` / `Blue` / `Cyan` / `Orange` / `Purple` | explorer icons | `Type` / `Function` / `Operator` / `Number` / `Statement` |
+| `EnhanceJsonBorder` / `Title` / `Footer` | JSON viewer | `FloatBorder` / `Title` / `Comment` |
+| `EnhanceExplorerBorder`, `EnhanceExplorerTitle` | explorer frame and header | `FloatBorder`, `Title` |
+| `EnhanceExplorerConnection` / `Folder` / `Item` / `Action` / `Result` / `Pin` | explorer icons: databases, folders, items, actions (Columns, CREATE…), results, pins | `Function` / `Function` / `Comment` / `Number` / `Statement` / `Type` |
+| `EnhanceConnected`, `EnhanceDisconnected`, `EnhanceCount` | explorer status and counts | `DiagnosticOk`, `Comment`, `Comment` |
 | `EnhanceDeleteBorder`, `EnhanceDeleteTitle` | delete confirmation | `DiagnosticWarn`, `DiagnosticError` |
-| `EnhanceLandingTitle` / `Subtitle` / `Bar` / `Icon` | welcome page | `Title` / `Comment` / `String` / `Special` |
-| `EnhanceDashboard*` (`Border`, `TableBorder`, `Category`, `Label`, `Hint`, `MetaDescription`, `ReferenceSelected`) | dashboards | `Statement`, `String`, `Function`, `Comment`, `CursorLine` |
+| `EnhanceLandingTitle` / `Subtitle` / `Bar` / `Icon` | welcome page | `Title` / `Comment` / `String` / `Function` |
+| `EnhanceDashboard*` (`Border`, `TableBorder`, `Category`, `Label`, `Hint`, `MetaDescription`, `ReferenceSelected`) | dashboards | `FloatBorder`, `FloatBorder`, `Title`, `Function`, `Comment`, `Comment`, `CursorLine` |
 
 **Configure highlight groups in setup:**
 

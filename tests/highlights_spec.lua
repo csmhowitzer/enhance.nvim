@@ -16,8 +16,8 @@ describe('enhance.highlights', function()
     vim.api.nvim_set_hl(0, 'Function', { fg = 0x123456 })
     for name in pairs(highlights.defaults()) do vim.api.nvim_set_hl(0, name, {}) end
     highlights.setup()
-    assert.equals(0x123456, get('EnhanceStatusLabel').fg)
-    assert.equals(0x123456, get('EnhanceIconBlue').fg)
+    assert.equals(0x123456, get('EnhanceStatusConnection').fg)
+    assert.equals(0x123456, get('EnhanceExplorerFolder').fg)
   end)
 
   it('never italicises UI chrome; only NULL and JSON cells are italic', function()
@@ -39,14 +39,14 @@ describe('enhance.highlights', function()
   end)
 
   it('starting the explorer keeps user overrides', function()
-    vim.api.nvim_set_hl(0, 'EnhanceIconBlue', { fg = 0xabcdef })
+    vim.api.nvim_set_hl(0, 'EnhanceExplorerFolder', { fg = 0xabcdef })
     vim.api.nvim_set_hl(0, 'EnhanceConnected', { fg = 0xabcdef })
     local old_notify = vim.notify
     vim.notify = function() end
     local explorer = require('enhance.explorer')
     pcall(explorer.start)
     vim.notify = old_notify
-    assert.equals(0xabcdef, get('EnhanceIconBlue').fg)
+    assert.equals(0xabcdef, get('EnhanceExplorerFolder').fg)
     assert.equals(0xabcdef, get('EnhanceConnected').fg)
     pcall(explorer.stop)
   end)

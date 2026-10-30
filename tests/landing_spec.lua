@@ -208,8 +208,9 @@ describe('enhance landing page', function()
     end
     assert.is_true(colored('╭', 'EnhanceDashboardBorder'))
     require('enhance').setup_highlights()
-    -- borrowed from the colour scheme (Statement), with Catppuccin's mauve only as a fallback
-    assert.equals(vim.api.nvim_get_hl(0, { name = 'Statement', link = false }).fg or 0xcba6f7,
+    -- borrowed from the colour scheme's float border (Function, then Catppuccin blue, as fallbacks)
+    local hl = function(name) return vim.api.nvim_get_hl(0, { name = name, link = false }).fg end
+    assert.equals(hl('FloatBorder') or hl('Function') or 0x89b4fa,
       vim.api.nvim_get_hl(0, { name = 'EnhanceDashboardBorder' }).fg)
   end)
 

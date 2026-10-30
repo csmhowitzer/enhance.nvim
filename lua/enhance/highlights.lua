@@ -50,51 +50,59 @@ function M.defaults()
   local special = fg('Special') or 0xf5c2e7
   local cursor = bg('CursorLine') or 0x313244
 
+  local text = fg('Normal')
+  local border = fg('FloatBorder') or blue
+  local title = fg('Title') or blue
+
+  -- Calm by default: blue for structure, peach for things you can act on, muted grey for everything
+  -- secondary. Strong colours only where they mean something (status, warnings, data types).
   return {
-    -- results status line
-    EnhanceStatusLabel = { fg = blue, bold = true },
-    EnhanceStatusValue = { fg = green, bold = true },
-    EnhanceStatusConnection = { fg = sky, bold = true },
-    EnhanceStatusDBType = { fg = mauve, bold = true },
-    EnhanceStatusTimestamp = { fg = yellow },
+    -- results status bar (window bar) and the Running… bar
+    EnhanceStatusLabel = { fg = muted, italic = false },
+    EnhanceStatusValue = { fg = text, bold = true },
+    EnhanceStatusConnection = { fg = blue, bold = true },
+    EnhanceStatusDBType = { fg = muted, italic = false },
+    EnhanceStatusTimestamp = { fg = muted, italic = false },
     EnhanceStatusSeparator = { fg = muted, italic = false },
     -- results rows
     EnhanceLineNumber = { fg = fg('LineNr') or muted },
-    EnhanceLineNumberAccent = { fg = mauve, bold = true },
+    EnhanceLineNumberAccent = { fg = blue },
     EnhanceCursorLine = { bg = cursor },
-    EnhanceCursorLineAccent = { bg = mix(mauve, cursor, 0.12) },
-    EnhanceNull = { fg = yellow, italic = true }, -- italic marks a real NULL, not the text 'NULL'
+    EnhanceCursorLineAccent = { bg = mix(blue, cursor, 0.10) },
+    EnhanceNull = { fg = muted, italic = true }, -- italic marks a real NULL, not the text 'NULL'
     EnhanceJsonCell = { fg = sky, italic = true },
     EnhanceNumberCell = { fg = peach },
     EnhanceDateCell = { fg = mauve },
     EnhanceError = { fg = err, bold = true, italic = false },
     -- JSON viewer
-    EnhanceJsonBorder = { fg = yellow },
-    EnhanceJsonTitle = { fg = green, bold = true },
-    EnhanceJsonFooter = { fg = sky, italic = false },
+    EnhanceJsonBorder = { fg = border },
+    EnhanceJsonTitle = { fg = title, bold = true },
+    EnhanceJsonFooter = { fg = muted, italic = false },
     -- explorer
-    EnhanceExplorerTitle = { fg = fg('Title') or blue, bold = true },
+    EnhanceExplorerBorder = { fg = border },
+    EnhanceExplorerTitle = { fg = title, bold = true },
+    EnhanceExplorerConnection = { fg = blue }, -- database icon
+    EnhanceExplorerFolder = { fg = blue },
+    EnhanceExplorerItem = { fg = muted, italic = false }, -- a table, view, saved query…
+    EnhanceExplorerAction = { fg = peach }, -- Columns, CREATE, DROP…, buffers with results
+    EnhanceExplorerResult = { fg = mauve },
+    EnhanceExplorerPin = { fg = yellow },
     EnhanceConnected = { fg = ok, bold = true, italic = false },
     EnhanceDisconnected = { fg = muted, italic = false }, -- not connected isn't an error
     EnhanceCount = { fg = muted, italic = false },
-    EnhanceIconYellow = { fg = yellow },
-    EnhanceIconBlue = { fg = blue },
-    EnhanceIconCyan = { fg = sky },
-    EnhanceIconOrange = { fg = peach },
-    EnhanceIconPurple = { fg = mauve },
     -- delete confirmation
     EnhanceDeleteBorder = { fg = warn, bold = true, italic = false },
     EnhanceDeleteTitle = { fg = err, bold = true, italic = false },
     -- landing page and dashboards
-    EnhanceLandingTitle = { fg = fg('Title') or blue, bold = true },
+    EnhanceLandingTitle = { fg = title, bold = true },
     EnhanceLandingSubtitle = { fg = muted, italic = false },
     EnhanceLandingBar = { fg = green },
-    EnhanceLandingIcon = { fg = special },
-    EnhanceDashboardBorder = { fg = mauve },
-    EnhanceDashboardTableBorder = { fg = green },
-    EnhanceDashboardCategory = { fg = mauve, bold = true },
-    EnhanceDashboardLabel = { fg = blue, bold = true },
-    EnhanceDashboardHint = { fg = blue, italic = false },
+    EnhanceLandingIcon = { fg = blue },
+    EnhanceDashboardBorder = { fg = border },
+    EnhanceDashboardTableBorder = { fg = border },
+    EnhanceDashboardCategory = { fg = title, bold = true },
+    EnhanceDashboardLabel = { fg = blue },
+    EnhanceDashboardHint = { fg = muted, italic = false },
     EnhanceDashboardMetaDescription = { fg = muted, italic = false },
     EnhanceDashboardReferenceSelected = { bg = cursor },
   }

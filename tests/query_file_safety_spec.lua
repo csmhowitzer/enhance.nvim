@@ -111,3 +111,47 @@ describe('temporary query files', function()
     assert.is_false((config.validate_config({ tmp_retention_days = '14' })))
   end)
 end)
+
+describe('explorer listings', function()
+  local explorer = require('enhance.explorer')
+  local connections = require('enhance.connections')
+  local root = vim.fn.stdpath('data') .. '/enhance.nvim/Listing DB'
+  local saved_get
+
+  local function file(dir, name, age_days)
+    vim.fn.mkdir(root .. '/' .. dir, 'p')
+    local path = root .. '/' .. dir .. '/' .. name
+    vim.fn.writefile({ 'SELECT 1;' }, path)
+    local t = os.time() - age_days * 86400
+    vim.uv.fs_utime(path, t, t)
+    return path
+  end
+
+  before_each(function()
+    saved_get = connections.get_connection
+    connections.get_connection = function(name) return { name = name } end
+  end)
+  after_each(function()
+    connections.get_connection = saved_get
+    vim.fn.delete(root, 'rf')
+  end)
+
+  it('lists buffers newest first, reading each file time once', function()
+    local paths = {}
+    for i, age in ipairs({ 5, 1, 9, 3, 7, 2 }) do paths[i] = file('tmp', 'q' .. i .. '.sql', age) end
+    local real, calls = vim.fn.getftime, 0
+    vim.fn.getftime = function(p) calls = calls + 1; return real(p) end
+    local buffers = explorer._get_buffers_for_connection('Listing DB')
+    vim.fn.getftime = real
+    local names = vim.tbl_map(function(b) return vim.fs.basename(b.filepath) end, buffers)
+    assert.same({ 'q2.sql', 'q6.sql', 'q4.sql', 'q1.sql', 'q5.sql', 'q3.sql' }, names)
+    assert.equals(6, calls)
+  end)
+
+  it('lists saved queries by name', function()
+    file('queries', 'beta.sql', 1); file('queries', 'alpha.sql', 2); file('queries', 'gamma.sql', 3)
+    local names = vim.tbl_map(function(q) return vim.fs.basename(q.filepath) end,
+      explorer._get_saved_queries_for_connection('Listing DB'))
+    assert.same({ 'alpha.sql', 'beta.sql', 'gamma.sql' }, names)
+  end)
+end)

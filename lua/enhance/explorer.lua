@@ -102,6 +102,10 @@ end
 ---@param connection table
 ---@param kind string
 ---@return string? directory
+---Storage directories already created this session
+---@type table<string, true>
+local ensured_dirs = {}
+
 local function storage_dir(connection, kind)
   local valid, err = require('enhance.config').validate_storage_name(connection.name)
   if not valid then
@@ -109,11 +113,15 @@ local function storage_dir(connection, kind)
     return nil
   end
   local dir = vim.fn.stdpath('data') .. '/enhance.nvim/' .. connection.name .. '/' .. kind
+  -- The explorer asks on every redraw: once created, one stat confirms it's still there (mkdir -p stats
+  -- each path component)
+  if ensured_dirs[dir] and vim.uv.fs_stat(dir) then return dir end
   local ok, result = pcall(vim.fn.mkdir, dir, 'p')
   if not ok or (result ~= 0 and result ~= 1) or vim.fn.isdirectory(dir) ~= 1 then
     vim.notify('Failed to create Enhance ' .. kind .. ' directory: ' .. dir, vim.log.levels.ERROR)
     return nil
   end
+  ensured_dirs[dir] = true
   return dir
 end
 
@@ -408,10 +416,15 @@ local function get_buffers_for_connection(conn_name)
 		end
 	end
 
-	-- Sort by file modification time (newest first), with unsaved buffers at top
+	-- Sort by file modification time (newest first), with unsaved buffers at top; each file is stat'ed
+	-- once, not on every comparison
+	local mtime = {}
+	for _, buffer in ipairs(buffers) do
+		mtime[buffer.filepath] = vim.fn.getftime(buffer.filepath)
+	end
 	table.sort(buffers, function(a, b)
-		local time_a = vim.fn.getftime(a.filepath)
-		local time_b = vim.fn.getftime(b.filepath)
+		local time_a = mtime[a.filepath]
+		local time_b = mtime[b.filepath]
 		-- Files that don't exist yet (time = -1) should appear first
 		if time_a == -1 and time_b ~= -1 then
 			return true
@@ -458,11 +471,9 @@ local function get_saved_queries_for_connection(conn_name)
 		})
 	end
 
-	-- Sort alphabetically by filename
+	-- Sort alphabetically by filename (glob returns full paths in one directory)
 	table.sort(queries, function(a, b)
-		local name_a = vim.fn.fnamemodify(a.filepath, ":t")
-		local name_b = vim.fn.fnamemodify(b.filepath, ":t")
-		return name_a < name_b
+		return vim.fs.basename(a.filepath) < vim.fs.basename(b.filepath)
 	end)
 
 	return queries
@@ -4239,6 +4250,8 @@ end
 
 M._node_at = node_at
 M._prune_tmp_files = function(days, now) return prune_tmp_files(days, now) end
+M._get_buffers_for_connection = get_buffers_for_connection
+M._get_saved_queries_for_connection = get_saved_queries_for_connection
 M._confirm_delete = function(message, callback) return confirm_delete(message, callback) end
 M._line_spans = function(line, node) return line_spans(line, node) end
 ---Test seam: the first line showing a node of this type, as currently rendered

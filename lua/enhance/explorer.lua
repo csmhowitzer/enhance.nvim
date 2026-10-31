@@ -2749,7 +2749,7 @@ local function handle_open(line_num)
 
 								-- Display the result buffer
 								if results_win and vim.api.nvim_win_is_valid(results_win) then
-									vim.api.nvim_win_set_buf(results_win, result_bufnr)
+									require("enhance.results_window").show(results_win, result_bufnr)
 									-- Move cursor to results window
 									vim.api.nvim_set_current_win(results_win)
 								end
@@ -3816,6 +3816,18 @@ end
 
 ---Get the results window ID (for results module to reuse)
 ---@return number? Window ID or nil
+---The window query buffers open in (the workspace's editor window)
+---@return integer?
+function M.get_query_editor_window()
+	return query_editor_win and vim.api.nvim_win_is_valid(query_editor_win) and query_editor_win or nil
+end
+
+---The explorer drawer's window
+---@return integer?
+function M.get_explorer_window()
+	return explorer_win and vim.api.nvim_win_is_valid(explorer_win) and explorer_win or nil
+end
+
 function M.get_results_window()
 	return results_win
 end

@@ -425,7 +425,7 @@ function M.display(lines, connection, query_bufnr, metadata)
   -- Check if results window is still valid
   if results_win and vim.api.nvim_win_is_valid(results_win) then
     -- Reuse existing results window - just switch buffer
-    vim.api.nvim_win_set_buf(results_win, buf)
+    require('enhance.results_window').show(results_win, buf)
     -- Move cursor to results window (ensures cursor moves on every execution)
     vim.api.nvim_set_current_win(results_win)
   else
@@ -440,7 +440,7 @@ function M.display(lines, connection, query_bufnr, metadata)
     end
 
     results_win = vim.api.nvim_get_current_win()
-    vim.api.nvim_win_set_buf(results_win, buf)
+    require('enhance.results_window').show(results_win, buf)
 
     -- Track the results window
     explorer.set_results_window(results_win)
@@ -576,7 +576,7 @@ function M.display(lines, connection, query_bufnr, metadata)
   end)
 end
 
----The one message buffer (errors and notices shown in the results window); wiped when hidden
+---The one message buffer (errors and notices shown in the results window)
 ---@type integer?
 local message_buf
 
@@ -587,7 +587,7 @@ function M.display_message(lines, is_error)
   if not (message_buf and vim.api.nvim_buf_is_valid(message_buf)) then
     message_buf = vim.api.nvim_create_buf(false, true)
     vim.bo[message_buf].filetype = 'enhance-results'
-    vim.bo[message_buf].bufhidden = 'wipe'
+    vim.bo[message_buf].bufhidden = 'hide' -- one buffer, reused; kept so the results window can restore it
     pcall(vim.api.nvim_buf_set_name, message_buf, '[Enhance] Message')
   end
   local buf = message_buf
@@ -604,7 +604,7 @@ function M.display_message(lines, is_error)
   -- Check if results window is still valid
   if results_win and vim.api.nvim_win_is_valid(results_win) then
     -- Reuse existing results window - just switch buffer
-    vim.api.nvim_win_set_buf(results_win, buf)
+    require('enhance.results_window').show(results_win, buf)
     -- Move cursor to results window (ensures cursor moves on every message display)
     vim.api.nvim_set_current_win(results_win)
   else
@@ -612,7 +612,7 @@ function M.display_message(lines, is_error)
     local position = (require("enhance").get_config().ui or {}).results_position
     vim.cmd(position == 'vsplit' and 'vsplit' or position == 'tab' and 'tabnew' or 'split')
     results_win = vim.api.nvim_get_current_win()
-    vim.api.nvim_win_set_buf(results_win, buf)
+    require('enhance.results_window').show(results_win, buf)
 
     -- Track the results window
     explorer.set_results_window(results_win)

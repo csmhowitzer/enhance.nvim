@@ -1,0 +1,94 @@
+-- The results window only shows results. Swapping buffers in it (:b, a picker, a harpoon jump) never
+-- replaces them: another results buffer shows there and brings its query to the editor window; any other
+-- buffer opens in the editor window instead (its results follow if it has any), and the cursor goes with it.
+
+local M = {}
+
+local pairing = require('enhance.pairing')
+
+local showing = false -- Enhance itself is changing the results window's buffer
+
+---@param buf integer
+---@return boolean
+local function is_results(buf)
+  return vim.api.nvim_buf_is_valid(buf) and vim.bo[buf].filetype == 'enhance-results'
+end
+
+---Put a results buffer in the results window (Enhance's own changes, which the guard lets through)
+---@param win integer
+---@param buf integer
+function M.show(win, buf)
+  showing = true
+  local ok, err = pcall(vim.api.nvim_win_set_buf, win, buf)
+  showing = false
+  if not ok then error(err) end
+  vim.w[win].enhance_results_buf = buf
+end
+
+---The window query buffers belong in: the workspace's editor window, else another ordinary window in the
+---results window's tab, else a new one above the results
+---@param results_win integer
+---@return integer
+local function editor_window(results_win)
+  local explorer = require('enhance.explorer')
+  local tab = vim.api.nvim_win_get_tabpage(results_win)
+  local editor = explorer.get_query_editor_window()
+  if editor and editor ~= results_win and vim.api.nvim_win_get_tabpage(editor) == tab then return editor end
+  local drawer = explorer.get_explorer_window()
+  for _, win in ipairs(vim.api.nvim_tabpage_list_wins(tab)) do
+    if win ~= results_win and win ~= drawer and vim.api.nvim_win_get_config(win).relative == ''
+      and not is_results(vim.api.nvim_win_get_buf(win)) then
+      return win
+    end
+  end
+  return vim.api.nvim_win_call(results_win, function()
+    vim.cmd('aboveleft split')
+    return vim.api.nvim_get_current_win()
+  end)
+end
+
+---A buffer entered the results window
+---@param win integer
+---@param buf integer
+local function on_enter(win, buf)
+  if showing then return end -- Enhance's own change (show records the buffer)
+  if is_results(buf) then
+    local previous = vim.w[win].enhance_results_buf
+    vim.w[win].enhance_results_buf = buf
+    if previous == buf then return end
+    -- swapped to other results: their query comes to the editor window
+    vim.schedule(function()
+      local query = pairing.query_for(buf)
+      if not query or not vim.api.nvim_win_is_valid(win) then return end
+      local editor = editor_window(win)
+      if vim.api.nvim_win_get_buf(editor) ~= query then vim.api.nvim_win_set_buf(editor, query) end
+    end)
+    return
+  end
+  -- anything else goes to the editor window; the results window keeps (or gets) results
+  local restore = vim.w[win].enhance_results_buf
+  vim.schedule(function()
+    if not vim.api.nvim_win_is_valid(win) or vim.api.nvim_win_get_buf(win) ~= buf then return end
+    local editor = editor_window(win)
+    vim.api.nvim_win_set_buf(editor, buf)
+    local results = pairing.results_for(buf)
+    if not results and restore and is_results(restore) then results = restore end
+    if results then
+      M.show(win, results)
+    else
+      pcall(vim.api.nvim_win_close, win, false) -- nothing left to show
+    end
+    vim.api.nvim_set_current_win(editor)
+  end)
+end
+
+vim.api.nvim_create_autocmd('BufWinEnter', {
+  group = vim.api.nvim_create_augroup('EnhanceResultsWindow', { clear = true }),
+  callback = function(args)
+    local win = vim.api.nvim_get_current_win()
+    if win ~= require('enhance.explorer').get_results_window() then return end
+    on_enter(win, args.buf)
+  end,
+})
+
+return M

@@ -86,3 +86,25 @@ describe('result set header colors', function()
     if not ok then error(err) end
   end)
 end)
+
+describe('message buffers', function()
+  it('reuses one message buffer instead of leaking a new one per message', function()
+    local results = require('enhance.results')
+    local saved = { package.loaded['enhance.explorer'], vim.schedule }
+    package.loaded['enhance.explorer'] = {
+      get_results_window = function() return vim.api.nvim_get_current_win() end,
+      set_results_window = function() end,
+    }
+    vim.schedule = function() end
+    local before = #vim.api.nvim_list_bufs()
+    results.display_message({ 'first' }, false)
+    local first = vim.api.nvim_get_current_buf()
+    results.display_message({ 'second' }, true)
+    local second = vim.api.nvim_get_current_buf()
+    package.loaded['enhance.explorer'], vim.schedule = saved[1], saved[2]
+    assert.equals(first, second)
+    assert.same({ 'second' }, vim.api.nvim_buf_get_lines(second, 0, -1, false))
+    assert.is_false(vim.bo[second].modifiable)
+    assert.is_true(#vim.api.nvim_list_bufs() <= before + 1)
+  end)
+end)

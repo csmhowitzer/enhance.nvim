@@ -601,13 +601,21 @@ end
 ---Display a message in the results window (for errors, warnings, etc.)
 ---@param lines string[] Message lines to display
 ---@param is_error boolean? Whether this is an error message (for red highlighting)
+---The one message buffer (errors and notices shown in the results window); wiped when hidden
+---@type integer?
+local message_buf
+
 function M.display_message(lines, is_error)
-  -- Create message buffer
-  local buf = vim.api.nvim_create_buf(false, true)
-  vim.bo[buf].filetype = 'enhance-results'
-  pcall(vim.api.nvim_buf_set_name, buf, '[Enhance] Message')
+  if not (message_buf and vim.api.nvim_buf_is_valid(message_buf)) then
+    message_buf = vim.api.nvim_create_buf(false, true)
+    vim.bo[message_buf].filetype = 'enhance-results'
+    vim.bo[message_buf].bufhidden = 'wipe'
+    pcall(vim.api.nvim_buf_set_name, message_buf, '[Enhance] Message')
+  end
+  local buf = message_buf
 
   -- Set message content BEFORE making it non-modifiable
+  vim.bo[buf].modifiable = true
   vim.api.nvim_buf_set_lines(buf, 0, -1, false, lines)
   vim.bo[buf].modifiable = false
 
@@ -622,8 +630,9 @@ function M.display_message(lines, is_error)
     -- Move cursor to results window (ensures cursor moves on every message display)
     vim.api.nvim_set_current_win(results_win)
   else
-    -- Create new results window (bottom split from query editor)
-    vim.cmd('split')
+    -- Create new results window, positioned like results (ui.results_position)
+    local position = (require("enhance").get_config().ui or {}).results_position
+    vim.cmd(position == 'vsplit' and 'vsplit' or position == 'tab' and 'tabnew' or 'split')
     results_win = vim.api.nvim_get_current_win()
     vim.api.nvim_win_set_buf(results_win, buf)
 

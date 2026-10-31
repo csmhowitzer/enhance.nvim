@@ -1380,82 +1380,48 @@ end
 ---@param message string Message to display
 ---@param callback function Callback with boolean result
 local function confirm_delete(message, callback)
-	local width = 20 + #message
-	local height = 3
+	local footer = " y yes · n no · q cancel "
+	local width = math.max(vim.fn.strdisplaywidth(message) + 4, vim.fn.strdisplaywidth(footer) + 4)
+	local height = 1
 	local bufnr = vim.api.nvim_create_buf(false, true)
+	vim.api.nvim_buf_set_lines(bufnr, 0, -1, false, { "  " .. message })
+	vim.bo[bufnr].bufhidden = "wipe"
+	vim.bo[bufnr].modifiable = false
+	vim.bo[bufnr].buftype = "nofile"
 
-	-- Calculate centered position
-	local row = math.floor((vim.o.lines - height) / 2)
-	local col = math.floor((vim.o.columns - width) / 2)
-
-	-- Set buffer content
-	local content = {
-		message,
-		"",
-		"[Y]es   [N]o",
-	}
-	vim.api.nvim_buf_set_lines(bufnr, 0, -1, false, content)
-
-	-- Set buffer options
-	vim.api.nvim_set_option_value("bufhidden", "hide", { buf = bufnr })
-	vim.api.nvim_set_option_value("modifiable", false, { buf = bufnr })
-	vim.api.nvim_set_option_value("buftype", "nofile", { buf = bufnr })
-
-	-- Create window
+	-- key hints in the bottom border, as in the user's other plugins
 	local winnr = vim.api.nvim_open_win(bufnr, true, {
 		relative = "editor",
-		row = row,
-		col = col,
+		row = math.floor((vim.o.lines - height) / 2),
+		col = math.floor((vim.o.columns - width) / 2),
 		width = width,
 		height = height,
 		style = "minimal",
 		border = "rounded",
 		title = " Confirm Delete ",
 		title_pos = "center",
+		footer = { { footer, "EnhanceExplorerHint" } },
+		footer_pos = "center",
 	})
+	vim.wo[winnr].winhighlight = "FloatBorder:EnhanceDeleteBorder,FloatTitle:EnhanceDeleteTitle"
 
-	-- Set highlights
-	vim.api.nvim_set_option_value(
-		"winhighlight",
-		"FloatBorder:EnhanceDeleteBorder,FloatTitle:EnhanceDeleteTitle",
-		{ win = winnr }
-	)
-
-
-	-- Handle keypress
-	local close_window = function()
-		if vim.api.nvim_win_is_valid(winnr) then
-			vim.api.nvim_win_close(winnr, true)
-		end
-		if vim.api.nvim_buf_is_valid(bufnr) then
-			vim.api.nvim_buf_delete(bufnr, { force = true })
-		end
+	-- answer once: a key, or leaving the window (clicking away), which cancels
+	local answered = false
+	local function answer(confirmed)
+		if answered then return end
+		answered = true
+		if vim.api.nvim_win_is_valid(winnr) then vim.api.nvim_win_close(winnr, true) end
+		callback(confirmed)
 	end
-
-	vim.keymap.set("n", "y", function()
-		close_window()
-		callback(true)
-	end, { buffer = bufnr, nowait = true })
-
-	vim.keymap.set("n", "Y", function()
-		close_window()
-		callback(true)
-	end, { buffer = bufnr, nowait = true })
-
-	vim.keymap.set("n", "n", function()
-		close_window()
-		callback(false)
-	end, { buffer = bufnr, nowait = true })
-
-	vim.keymap.set("n", "N", function()
-		close_window()
-		callback(false)
-	end, { buffer = bufnr, nowait = true })
-
-	vim.keymap.set("n", "<Esc>", function()
-		close_window()
-		callback(false)
-	end, { buffer = bufnr, nowait = true })
+	vim.keymap.set("n", "y", function() answer(true) end, { buffer = bufnr, nowait = true, desc = "Delete" })
+	for _, key in ipairs({ "n", "q", "<Esc>" }) do
+		vim.keymap.set("n", key, function() answer(false) end, { buffer = bufnr, nowait = true, desc = "Cancel" })
+	end
+	vim.api.nvim_create_autocmd({ "WinLeave", "BufLeave" }, {
+		buffer = bufnr,
+		once = true,
+		callback = function() vim.schedule(function() answer(false) end) end,
+	})
 end
 
 ---Find file by name in tmp and queries directories
@@ -4235,6 +4201,7 @@ function M.collapse_connection(conn_name)
 end
 
 M._node_at = node_at
+M._confirm_delete = function(message, callback) return confirm_delete(message, callback) end
 M._line_spans = function(line, node) return line_spans(line, node) end
 ---Test seam: the first line showing a node of this type, as currently rendered
 M._line_of_type = function(kind)

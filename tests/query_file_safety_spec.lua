@@ -32,3 +32,44 @@ describe('query file safety', function()
     vim.fn.delete(dir, 'rf')
   end)
 end)
+
+describe('delete confirmation', function()
+  local explorer = require('enhance.explorer')
+
+  local function float()
+    for _, w in ipairs(vim.api.nvim_tabpage_list_wins(0)) do
+      if vim.api.nvim_win_get_config(w).relative ~= '' then return w end
+    end
+  end
+
+  it('shows the key hints in the bottom border and answers y once', function()
+    local answers = {}
+    explorer._confirm_delete("Delete saved query 'x'?", function(ok) answers[#answers + 1] = ok end)
+    local win = float()
+    assert.is_truthy(win)
+    local footer = vim.api.nvim_win_get_config(win).footer
+    assert.is_truthy(vim.inspect(footer):find('y yes', 1, true))
+    vim.api.nvim_feedkeys('y', 'x', false)
+    vim.wait(50)
+    assert.same({ true }, answers)
+    assert.is_nil(float())
+  end)
+
+  it('q cancels, and leaving the window cancels instead of leaving it open', function()
+    local answers = {}
+    explorer._confirm_delete('Delete?', function(ok) answers[#answers + 1] = ok end)
+    vim.api.nvim_feedkeys('q', 'x', false)
+    vim.wait(50)
+    assert.same({ false }, answers)
+
+    answers = {}
+    local origin = vim.api.nvim_get_current_win()
+    explorer._confirm_delete('Delete?', function(ok) answers[#answers + 1] = ok end)
+    local win = float()
+    vim.cmd('wincmd p') -- click away
+    vim.wait(100, function() return #answers > 0 end)
+    assert.same({ false }, answers)
+    assert.is_false(vim.api.nvim_win_is_valid(win))
+    assert.is_true(vim.api.nvim_win_is_valid(origin))
+  end)
+end)

@@ -295,7 +295,8 @@ local function get_result_buffer_info(query_bufnr)
 	for _, buffers in pairs(connection_buffers) do
 		for _, buf_info in ipairs(buffers) do
 			if buf_info.bufnr == query_bufnr then
-				return buf_info.result_bufnr, buf_info.result_timestamp
+				return require("enhance.pairing").results_for(query_bufnr) or buf_info.result_bufnr,
+					buf_info.result_timestamp
 			end
 		end
 	end

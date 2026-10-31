@@ -359,33 +359,25 @@ function M.display(lines, connection, query_bufnr, metadata)
     end
   end
 
-  -- Check if query buffer already has an associated result buffer
-  local buf
-  if query_bufnr then
-    local existing_result_bufnr = explorer.get_result_buffer_info(query_bufnr)
-    if existing_result_bufnr and vim.api.nvim_buf_is_valid(existing_result_bufnr) then
-      -- Reuse existing result buffer - update its content
-      buf = existing_result_bufnr
-      vim.bo[buf].modifiable = true
-      vim.api.nvim_buf_set_lines(buf, 0, -1, false, lines)
-      vim.bo[buf].modifiable = false
-    end
-  end
-
-  -- Create new result buffer if we don't have one to reuse
+  -- Re-running a query reuses its results buffer (any query: explorer buffers, attached buffers, pads)
+  local pairing = require('enhance.pairing')
+  local buf = pairing.results_for(query_bufnr)
+    or query_bufnr and explorer.get_result_buffer_info(query_bufnr)
+  if buf and not vim.api.nvim_buf_is_valid(buf) then buf = nil end
   if not buf then
     buf = vim.api.nvim_create_buf(false, true)
-    vim.api.nvim_buf_set_lines(buf, 0, -1, false, lines)
     vim.bo[buf].filetype = 'enhance-results'
-    vim.bo[buf].modifiable = false
-
-    -- Set buffer name with timestamp
-    local buf_name = string.format("[enhance-results] %s (%s)", connection.name, timestamp)
-    local ok, err = pcall(vim.api.nvim_buf_set_name, buf, buf_name)
-    if not ok then
-      vim.notify("Failed to set results buffer name: " .. tostring(err), vim.log.levels.ERROR)
-    end
   end
+  vim.bo[buf].modifiable = true
+  vim.api.nvim_buf_set_lines(buf, 0, -1, false, lines)
+  vim.bo[buf].modifiable = false
+  if query_bufnr then pairing.set(query_bufnr, buf) end
+
+  -- Named after this run: query, connection and time
+  local query_name = query_bufnr and vim.api.nvim_buf_is_valid(query_bufnr)
+    and vim.fn.fnamemodify(vim.api.nvim_buf_get_name(query_bufnr), ':t:r') or ''
+  pairing.rename(buf, string.format("[enhance-results] %s%s (%s)",
+    query_name ~= '' and query_name .. ' · ' or '', connection.name, timestamp))
 
   local generation = (vim.b[buf].enhance_render_generation or 0) + 1
   vim.b[buf].enhance_render_generation = generation
@@ -584,13 +576,13 @@ function M.display(lines, connection, query_bufnr, metadata)
   end)
 end
 
----Display a message in the results window (for errors, warnings, etc.)
----@param lines string[] Message lines to display
----@param is_error boolean? Whether this is an error message (for red highlighting)
 ---The one message buffer (errors and notices shown in the results window); wiped when hidden
 ---@type integer?
 local message_buf
 
+---Display a message in the results window (for errors, warnings, etc.)
+---@param lines string[] Message lines to display
+---@param is_error boolean? Whether this is an error message (for red highlighting)
 function M.display_message(lines, is_error)
   if not (message_buf and vim.api.nvim_buf_is_valid(message_buf)) then
     message_buf = vim.api.nvim_create_buf(false, true)

@@ -82,3 +82,28 @@ describe('enhance.json_viewer result rows', function()
     vim.api.nvim_buf_delete(buf, { force = true })
   end)
 end)
+
+describe('json viewer size', function()
+  it('fits small JSON instead of always opening 80x40', function()
+    local viewer = require('enhance.json_viewer')
+    local buf = vim.api.nvim_create_buf(false, true)
+    vim.api.nvim_win_set_buf(0, buf)
+    vim.bo[buf].filetype = 'enhance-results'
+    require('enhance.result_state').set(buf, 'enhance_result_rows', {
+      [1] = { values = { '{"a":1}' }, widths = { 10 }, byte_widths = { 10 }, json_columns = { [1] = true },
+        rows = { { '{"a":1}' } }, headers = { 'payload' }, row_idx = 1 },
+    })
+    vim.api.nvim_buf_set_lines(buf, 0, -1, false, { '| {"a":1}    |' })
+    vim.api.nvim_win_set_cursor(0, { 1, 3 })
+    viewer.show()
+    local win
+    for _, w in ipairs(vim.api.nvim_tabpage_list_wins(0)) do
+      if vim.api.nvim_win_get_config(w).relative ~= '' then win = w end
+    end
+    assert.is_truthy(win, 'viewer opened')
+    local cfg = vim.api.nvim_win_get_config(win)
+    assert.is_true(cfg.height <= 5, 'height ' .. cfg.height)
+    assert.is_true(cfg.width <= 40, 'width ' .. cfg.width)
+    viewer.close()
+  end)
+end)

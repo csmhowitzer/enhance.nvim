@@ -171,6 +171,31 @@ end
 ---@param json_str string JSON string to parse and display
 ---@param row_idx number Current row index
 ---@param total_rows number Total number of rows
+---Window size for the viewer's content: as wide as the widest line plus the line numbers, as tall as the
+---content, within sensible bounds (at least 40x3, at most 80x40 and 80% of the screen)
+---@param bufnr integer
+---@return integer width
+---@return integer height
+local function fit_size(bufnr)
+  local lines = vim.api.nvim_buf_get_lines(bufnr, 0, -1, false)
+  local widest = 0
+  for _, line in ipairs(lines) do widest = math.max(widest, vim.fn.strdisplaywidth(line)) end
+  local gutter = #tostring(#lines) + 2 -- line numbers
+  local max_w = math.min(80, math.floor(vim.o.columns * 0.8))
+  local max_h = math.min(40, math.floor(vim.o.lines * 0.8))
+  return math.max(math.min(widest + gutter + 1, max_w), math.min(40, max_w)),
+    math.max(math.min(#lines, max_h), math.min(3, max_h))
+end
+
+---Resize the open viewer to its current content (after n/p/gh/gl load another value)
+local function refit()
+  if state.win and vim.api.nvim_win_is_valid(state.win) then
+    local width, height = fit_size(vim.api.nvim_win_get_buf(state.win))
+    vim.api.nvim_win_set_config(state.win, { relative = 'editor', row = 1, col = vim.o.columns - width,
+      width = width, height = height })
+  end
+end
+
 local function load_json_content(json_str, row_idx, total_rows)
   local bufnr = get_or_create_buffer()
 
@@ -193,6 +218,7 @@ local function load_json_content(json_str, row_idx, total_rows)
   -- Store metadata for navigation
   vim.api.nvim_buf_set_var(bufnr, 'enhance_json_row_idx', row_idx)
   vim.api.nvim_buf_set_var(bufnr, 'enhance_json_total_rows', total_rows)
+  refit()
 
   return true
 end
@@ -227,9 +253,8 @@ local function show_floating_window()
     vim.api.nvim_win_close(state.win, true)
   end
   
-  -- Calculate window size (80% of screen, with max constraints)
-  local width = math.min(80, math.floor(vim.o.columns * 0.8))
-  local height = math.min(40, math.floor(vim.o.lines * 0.8))
+  -- Sized to the content (at most 80x40 and 80% of the screen)
+  local width, height = fit_size(bufnr)
 
   -- Get row info for title
   local row_idx = vim.api.nvim_buf_get_var(bufnr, 'enhance_json_row_idx')

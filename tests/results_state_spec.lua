@@ -125,3 +125,36 @@ describe(':w in a results buffer', function()
     vim.api.nvim_buf_delete(buf, { force = true })
   end)
 end)
+
+describe('results cursor line', function()
+  it('accents every 5th data row and leaves winhighlight alone while the accent is unchanged', function()
+    local results = require('enhance.results')
+    local result_state = require('enhance.result_state')
+    local buf = vim.api.nvim_create_buf(false, true)
+    vim.api.nvim_buf_set_lines(buf, 0, -1, false, { 'h', '1', '2', '3', '4', '5', '6' })
+    local win = vim.api.nvim_open_win(buf, true, { relative = 'editor', row = 0, col = 0, width = 20, height = 7 })
+    result_state.set(buf, 'enhance_line_numbers', { [2] = 1, [3] = 2, [4] = 3, [5] = 4, [6] = 5, [7] = 6 })
+    results.setup_dynamic_cursorline(buf, win)
+    -- count writes to 'winhighlight' (OptionSet doesn't fire inside the CursorMoved autocmd)
+    local real_wo, sets = vim.wo, 0
+    vim.wo = setmetatable({}, { __index = function(_, w)
+      return setmetatable({}, {
+        __index = function(_, k) return real_wo[w][k] end,
+        __newindex = function(_, k, v) if k == 'winhighlight' then sets = sets + 1 end real_wo[w][k] = v end,
+      })
+    end })
+    local function go(line)
+      vim.api.nvim_win_set_cursor(win, { line, 0 })
+      vim.api.nvim_exec_autocmds('CursorMoved', { buffer = buf })
+    end
+    go(2); go(3); go(4)
+    assert.equals('CursorLine:EnhanceCursorLine', vim.wo[win].winhighlight)
+    go(6)
+    assert.equals('CursorLine:EnhanceCursorLineAccent', vim.wo[win].winhighlight)
+    go(7)
+    vim.wo = real_wo
+    assert.equals('CursorLine:EnhanceCursorLine', vim.wo[win].winhighlight)
+    assert.equals(2, sets)
+    vim.api.nvim_buf_delete(buf, { force = true })
+  end)
+end)

@@ -166,38 +166,24 @@ function M.setup_dynamic_cursorline(bufnr, win)
   local group_name = string.format("EnhanceCursorLine_%d", bufnr)
   local group = vim.api.nvim_create_augroup(group_name, { clear = true })
 
-  -- Function to update cursor line highlight based on current line
+  -- Only set 'winhighlight' when the accent flips (CursorMoved fires on every j/k, and setting it redraws);
+  -- compared with the window's value, so a change made elsewhere is never missed
+  local function set_cursorline(value)
+    if vim.wo[win].winhighlight ~= value then
+      vim.wo[win].winhighlight = value
+    end
+  end
+
   local function update_cursorline_highlight()
     if not vim.api.nvim_win_is_valid(win) then
       return
     end
 
-    local cursor = vim.api.nvim_win_get_cursor(win)
-    local line = cursor[1]
-
-    -- Get line number mapping from buffer variable
+    -- Data rows: every 5th gets the accent colour; headers, separators and no mapping get the plain one
     local mapping = result_state.get(bufnr, 'enhance_line_numbers')
-    local ok = mapping ~= nil
-    if not ok or not mapping then
-      -- Fallback to default highlight if no mapping
-      vim.wo[win].winhighlight = 'CursorLine:EnhanceCursorLine'
-      return
-    end
-
-    -- Check if this line has a row number (is a data row)
-    local row_num = mapping[line]
-    if not row_num then
-      -- Not a data row (header, separator, etc.)
-      vim.wo[win].winhighlight = 'CursorLine:EnhanceCursorLine'
-      return
-    end
-
-    -- Every 5th row gets accent color
-    if row_num % 5 == 0 then
-      vim.wo[win].winhighlight = 'CursorLine:EnhanceCursorLineAccent'
-    else
-      vim.wo[win].winhighlight = 'CursorLine:EnhanceCursorLine'
-    end
+    local row_num = mapping and mapping[vim.api.nvim_win_get_cursor(win)[1]]
+    set_cursorline(row_num and row_num % 5 == 0 and 'CursorLine:EnhanceCursorLineAccent'
+      or 'CursorLine:EnhanceCursorLine')
   end
 
   -- Update on cursor movement

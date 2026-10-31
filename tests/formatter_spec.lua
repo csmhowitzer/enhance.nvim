@@ -523,3 +523,14 @@ describe("formatter", function()
     end)
   end)
 end)
+
+describe('formatter multiple result sets', function()
+  it('shows each result set’s row count in its header', function()
+    local lines = require('enhance.formatter').format_multiple_result_sets({
+      { headers = { 'a' }, rows = { { '1' }, { '2' } } },
+      { headers = { 'b' }, rows = { { 'x' } } },
+    })
+    local headers = vim.tbl_filter(function(l) return l:match('^Result Set') end, lines)
+    assert.same({ 'Result Set 1/2 | Rows: 2', 'Result Set 2/2 | Rows: 1' }, headers)
+  end)
+end)

@@ -228,7 +228,10 @@ function M.format_multiple_result_sets(result_sets, user_config)
     if i > 1 then
       table.insert(all_lines, "") -- Blank line between result sets
     end
-    table.insert(all_lines, string.format("Result Set %d/%d", i, #result_sets))
+    -- same header as multi-statement results: label padded to 15, then "| Rows: N"
+    local label = string.format("Result Set %d/%d", i, #result_sets)
+    table.insert(all_lines, label .. string.rep(" ", math.max(0, 15 - #label))
+      .. string.format("| Rows: %d", #(result_set.rows or {})))
     table.insert(all_lines, "") -- Blank line after header
 
     -- Format this result set

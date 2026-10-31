@@ -54,6 +54,9 @@ function M.defaults()
       tsql = true,
       all_sql_files = false,
     },
+    -- Temporary query files (New Query, auto-saved on quit) not modified for this many days and not open in a
+    -- buffer are deleted when the workspace starts; saved queries are never touched. false = keep them all.
+    tmp_retention_days = 14,
     -- Replace any Enhance* highlight group, e.g. { EnhanceNull = { fg = '#f9e2af' } }. The defaults borrow
     -- the colour scheme's colours and follow it when it changes (README: Highlight groups).
     highlights = {},
@@ -374,6 +377,10 @@ function M.validate_config(config)
   local prefix = config.keymaps.prefix
   if prefix ~= nil and prefix ~= false and type(prefix) ~= 'string' then
     return false, 'keymaps.prefix must be a string or false'
+  end
+  local retention = config.tmp_retention_days
+  if retention ~= false and (type(retention) ~= 'number' or retention < 1) then
+    return false, 'tmp_retention_days must be a number of days (at least 1) or false'
   end
   if type(config.highlights) ~= 'table' then return false, 'highlights must be a table of groups' end
   for name, spec in pairs(config.highlights) do

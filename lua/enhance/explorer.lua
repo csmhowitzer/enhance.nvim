@@ -181,6 +181,35 @@ local function valid_query_name(input)
 		and not input:find('\\', 1, true) and not input:find('%c')
 end
 
+---Delete temporary query files older than `days` that no buffer has open, for every connection
+---(enhance's own tmp folders only; saved queries are never touched)
+---@param days integer
+---@param now integer? seconds since the epoch (tests)
+---@return integer removed
+local function prune_tmp_files(days, now)
+	local root = vim.fn.stdpath("data") .. "/enhance.nvim"
+	local cutoff = (now or os.time()) - days * 86400
+	local removed = 0
+	local conns = vim.uv.fs_scandir(root)
+	while conns do
+		local conn_dir, kind = vim.uv.fs_scandir_next(conns)
+		if not conn_dir then break end
+		local tmp = root .. "/" .. conn_dir .. "/tmp"
+		local files = kind == "directory" and vim.uv.fs_scandir(tmp)
+		while files do
+			local name = vim.uv.fs_scandir_next(files)
+			if not name then break end
+			local path = tmp .. "/" .. name
+			local stat = vim.uv.fs_stat(path)
+			if stat and stat.type == "file" and stat.mtime.sec < cutoff and is_tmp_file(path)
+				and is_query_file(path) and vim.fn.bufnr(path) == -1 then
+				if os.remove(path) then removed = removed + 1 end
+			end
+		end
+	end
+	return removed
+end
+
 ---Extract connection name from tmp filepath
 ---@param filepath string Full path to tmp file
 ---@return string? conn_name Connection name or nil
@@ -3161,6 +3190,14 @@ function M.start()
 	if workspace_initialized then
 		return
 	end
+	-- old temporary query files go, just after the workspace is up (tmp_retention_days)
+	vim.schedule(function()
+		local days = (require("enhance").config or {}).tmp_retention_days
+		if type(days) == "number" then
+			prune_tmp_files(days)
+			refresh_explorer()
+		end
+	end)
 	local initial_buf = vim.api.nvim_get_current_buf()
 	local initial_lines = vim.api.nvim_buf_get_lines(initial_buf, 0, -1, false)
 	local is_empty_buffer = vim.bo[initial_buf].filetype == "snacks_dashboard"
@@ -4201,6 +4238,7 @@ function M.collapse_connection(conn_name)
 end
 
 M._node_at = node_at
+M._prune_tmp_files = function(days, now) return prune_tmp_files(days, now) end
 M._confirm_delete = function(message, callback) return confirm_delete(message, callback) end
 M._line_spans = function(line, node) return line_spans(line, node) end
 ---Test seam: the first line showing a node of this type, as currently rendered

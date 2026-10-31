@@ -73,3 +73,41 @@ describe('delete confirmation', function()
     assert.is_true(vim.api.nvim_win_is_valid(origin))
   end)
 end)
+
+describe('temporary query files', function()
+  local explorer = require('enhance.explorer')
+  local root = vim.fn.stdpath('data') .. '/enhance.nvim/Prune DB'
+
+  local function file(dir, name, age_days)
+    vim.fn.mkdir(root .. '/' .. dir, 'p')
+    local path = root .. '/' .. dir .. '/' .. name
+    vim.fn.writefile({ 'SELECT 1;' }, path)
+    local t = os.time() - age_days * 86400
+    vim.uv.fs_utime(path, t, t)
+    return path
+  end
+
+  after_each(function() vim.fn.delete(root, 'rf') end)
+
+  it('removes old tmp files that are not open, and never saved queries', function()
+    local old = file('tmp', 'old-query.sql', 20)
+    local recent = file('tmp', 'recent-query.sql', 2)
+    local open = file('tmp', 'open-query.sql', 30)
+    local saved = file('queries', 'report.sql', 400)
+    vim.cmd('badd ' .. vim.fn.fnameescape(open))
+    assert.equals(1, explorer._prune_tmp_files(14))
+    assert.equals(0, vim.fn.filereadable(old))
+    assert.equals(1, vim.fn.filereadable(recent))
+    assert.equals(1, vim.fn.filereadable(open), 'open in a buffer')
+    assert.equals(1, vim.fn.filereadable(saved), 'saved queries are never pruned')
+    vim.cmd('bwipeout! ' .. vim.fn.bufnr(open))
+  end)
+
+  it('validates tmp_retention_days', function()
+    local config = require('enhance.config')
+    assert.is_true((config.validate_config({ tmp_retention_days = false })))
+    assert.is_true((config.validate_config({ tmp_retention_days = 30 })))
+    assert.is_false((config.validate_config({ tmp_retention_days = 0 })))
+    assert.is_false((config.validate_config({ tmp_retention_days = '14' })))
+  end)
+end)

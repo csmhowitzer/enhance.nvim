@@ -108,3 +108,20 @@ describe('message buffers', function()
     assert.is_true(#vim.api.nvim_list_bufs() <= before + 1)
   end)
 end)
+
+describe(':w in a results buffer', function()
+  it('saves the query buffer through BufWriteCmd, without a command-line abbreviation', function()
+    local results = require('enhance.results')
+    local buf = vim.api.nvim_create_buf(false, true)
+    vim.api.nvim_buf_set_name(buf, '[enhance-results] write-spec')
+    results.setup_keymaps(buf)
+    assert.equals('acwrite', vim.bo[buf].buftype)
+    local saved, called = results._save_query_from_results, 0
+    results._save_query_from_results = function() called = called + 1 end
+    vim.api.nvim_buf_call(buf, function() vim.cmd('write') end)
+    results._save_query_from_results = saved
+    assert.equals(1, called)
+    assert.equals('', vim.fn.maparg('w', 'c', true))
+    vim.api.nvim_buf_delete(buf, { force = true })
+  end)
+end)

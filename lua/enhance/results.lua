@@ -737,10 +737,17 @@ function M.setup_keymaps(bufnr)
     M._save_query_from_results()
   end, { desc = "Save associated query buffer" })
 
-  -- Create buffer-local abbreviation for :w -> :Write
-  vim.api.nvim_buf_call(bufnr, function()
-    vim.cmd([[cnoreabbrev <buffer> w Write]])
-  end)
+  -- :w (and :up, :wq) saves the query buffer: the results buffer writes through BufWriteCmd instead of a
+  -- command-line abbreviation (which also rewrote "w" typed inside other commands)
+  vim.bo[bufnr].buftype = 'acwrite'
+  vim.api.nvim_create_autocmd('BufWriteCmd', {
+    group = vim.api.nvim_create_augroup('EnhanceResultsWrite' .. bufnr, { clear = true }),
+    buffer = bufnr,
+    callback = function()
+      M._save_query_from_results()
+      vim.bo[bufnr].modified = false
+    end,
+  })
 end
 
 ---Get the original data row under the cursor in a results buffer.

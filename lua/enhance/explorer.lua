@@ -300,7 +300,7 @@ local function get_result_buffer_info(query_bufnr)
 			end
 		end
 	end
-	return nil, nil
+	return require("enhance.pairing").results_for(query_bufnr), nil -- a query the explorer doesn't list
 end
 
 ---Get query buffer for a result buffer (reverse lookup)
@@ -2789,6 +2789,11 @@ local function handle_open(line_num)
 								-- Display the result buffer
 								if results_win and vim.api.nvim_win_is_valid(results_win) then
 									require("enhance.results_window").show(results_win, result_bufnr)
+									-- and its query in the editor window: the pair moves together
+									if buf_info.bufnr ~= -1 and vim.api.nvim_buf_is_valid(buf_info.bufnr)
+										and query_editor_win and vim.api.nvim_win_is_valid(query_editor_win) then
+										vim.api.nvim_win_set_buf(query_editor_win, buf_info.bufnr)
+									end
 									-- Move cursor to results window
 									vim.api.nvim_set_current_win(results_win)
 								end
@@ -3913,30 +3918,15 @@ function M.open_results()
 	vim.cmd("split")
 	results_win = vim.api.nvim_get_current_win()
 
-	-- Check if there's an active query buffer with results
+	-- The shown query's results, else the last results shown, else (nothing has run yet) the placeholder
+	local results_window = require("enhance.results_window")
 	local buf
 	if query_editor_win and vim.api.nvim_win_is_valid(query_editor_win) then
-		local active_buf = vim.api.nvim_win_get_buf(query_editor_win)
-		local result_bufnr = get_result_buffer_info(active_buf)
-
-		if result_bufnr and vim.api.nvim_buf_is_valid(result_bufnr) then
-			-- Show results for active query buffer
-			buf = result_bufnr
-		end
+		buf = get_result_buffer_info(vim.api.nvim_win_get_buf(query_editor_win))
+		if buf and not vim.api.nvim_buf_is_valid(buf) then buf = nil end
 	end
-
-	-- If no active buffer results, create placeholder buffer
-	if not buf then
-		buf = vim.api.nvim_create_buf(false, true)
-		vim.bo[buf].filetype = "enhance-results"
-		pcall(vim.api.nvim_buf_set_name, buf, "[Enhance] Results")
-
-		-- Set placeholder text BEFORE making it non-modifiable
-		vim.api.nvim_buf_set_lines(buf, 0, -1, false, { "No results yet. Execute a query to see results here." })
-		vim.bo[buf].modifiable = false
-	end
-
-	vim.api.nvim_win_set_buf(results_win, buf)
+	buf = buf or results_window.last_results() or results_window.placeholder()
+	results_window.show(results_win, buf)
 end
 
 ---Toggle results window visibility

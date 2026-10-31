@@ -8,6 +8,8 @@ local M = {}
 local pairing = require('enhance.pairing')
 
 local showing = false -- Enhance itself is changing the results window's buffer
+local last -- the last results shown in the results window
+local placeholder_buf -- "No results yet", shown when the window opens before anything has run
 
 ---@param buf integer
 ---@return boolean
@@ -24,6 +26,28 @@ function M.show(win, buf)
   showing = false
   if not ok then error(err) end
   vim.w[win].enhance_results_buf = buf
+  if buf ~= placeholder_buf then last = buf end
+end
+
+---The last results shown, if their buffer is still there
+---@return integer?
+function M.last_results()
+  if last and is_results(last) then return last end
+  return nil
+end
+
+---The one "No results yet" buffer
+---@return integer
+function M.placeholder()
+  if not (placeholder_buf and vim.api.nvim_buf_is_valid(placeholder_buf)) then
+    placeholder_buf = vim.api.nvim_create_buf(false, true)
+    vim.bo[placeholder_buf].filetype = 'enhance-results'
+    vim.bo[placeholder_buf].bufhidden = 'hide'
+    pcall(vim.api.nvim_buf_set_name, placeholder_buf, '[Enhance] Results')
+    vim.api.nvim_buf_set_lines(placeholder_buf, 0, -1, false, { 'No results yet. Execute a query to see results here.' })
+    vim.bo[placeholder_buf].modifiable = false
+  end
+  return placeholder_buf
 end
 
 ---The window query buffers belong in: the workspace's editor window, else another ordinary window in the
@@ -56,6 +80,7 @@ local function on_enter(win, buf)
   if is_results(buf) then
     local previous = vim.w[win].enhance_results_buf
     vim.w[win].enhance_results_buf = buf
+    if buf ~= placeholder_buf then last = buf end
     if previous == buf then return end
     -- swapped to other results: their query comes to the editor window
     vim.schedule(function()

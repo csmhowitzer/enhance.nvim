@@ -74,6 +74,7 @@ function M.defaults()
         connection = "EnhanceStatusConnection",
         db_type = "EnhanceStatusDBType",
         timestamp = "EnhanceStatusTimestamp",
+        query = "EnhanceStatusQuery",
         separator = "EnhanceStatusSeparator",
         line_number = "EnhanceLineNumber",
         line_number_accent = "EnhanceLineNumberAccent",

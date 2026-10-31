@@ -62,6 +62,10 @@ local function generate_status_line(metadata)
   table.insert(parts, { text = metadata.db_type, type = "db_type" })
   table.insert(parts, { text = " | ", type = "label" })
   table.insert(parts, { text = metadata.timestamp, type = "timestamp" })
+  if metadata.query_name then -- whose results these are (they stay up while another query is shown)
+    table.insert(parts, { text = " | ", type = "label" })
+    table.insert(parts, { text = metadata.query_name, type = "query" })
+  end
 
   -- Build full info line and track positions for highlighting
   local info = ""
@@ -292,6 +296,9 @@ function M.display(lines, connection, query_bufnr, metadata)
   local explorer = require("enhance.explorer")
   local timestamp = os.date("%H:%M:%S")
   local config = require("enhance").get_config()
+  local query_name = query_bufnr and vim.api.nvim_buf_is_valid(query_bufnr)
+    and vim.fn.fnamemodify(vim.api.nvim_buf_get_name(query_bufnr), ':t:r') or ''
+  if metadata and query_name ~= '' then metadata.query_name = query_name end
 
   -- Count non-empty lines (excluding potential headers)
   local data_line_count = 0
@@ -374,8 +381,6 @@ function M.display(lines, connection, query_bufnr, metadata)
   if query_bufnr then pairing.set(query_bufnr, buf) end
 
   -- Named after this run: query, connection and time
-  local query_name = query_bufnr and vim.api.nvim_buf_is_valid(query_bufnr)
-    and vim.fn.fnamemodify(vim.api.nvim_buf_get_name(query_bufnr), ':t:r') or ''
   pairing.rename(buf, string.format("[enhance-results] %s%s (%s)",
     query_name ~= '' and query_name .. ' · ' or '', connection.name, timestamp))
 

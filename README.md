@@ -722,6 +722,7 @@ require("enhance").setup({
       connection = "EnhanceStatusConnection",
       db_type = "EnhanceStatusDBType",
       timestamp = "EnhanceStatusTimestamp",
+      query = "EnhanceStatusQuery",       -- the query the results belong to
       separator = "EnhanceStatusSeparator",
       line_number = "EnhanceLineNumber",
       line_number_accent = "EnhanceLineNumberAccent",

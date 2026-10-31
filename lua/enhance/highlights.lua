@@ -74,6 +74,7 @@ function M.defaults()
     EnhanceStatusConnection = { fg = 0x74c7ec, bold = true },
     EnhanceStatusDBType = { fg = 0xcba6f7, bold = true },
     EnhanceStatusTimestamp = { fg = 0xf9e2af },
+    EnhanceStatusQuery = { fg = 0xcdd6f4 },
     EnhanceStatusSeparator = { fg = 0x6c7086 },
     EnhanceLineNumber = { fg = 0x6c7086 },
     EnhanceLineNumberAccent = { fg = 0xcba6f7, bold = true },

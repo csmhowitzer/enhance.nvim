@@ -1,6 +1,7 @@
 -- The results window only shows results. Swapping buffers in it (:b, a picker, a harpoon jump) never
 -- replaces them: another results buffer shows there and brings its query to the editor window; any other
 -- buffer opens in the editor window instead (its results follow if it has any), and the cursor goes with it.
+-- Results follow the query: showing a query that has run brings its last results back.
 
 local M = {}
 
@@ -82,12 +83,40 @@ local function on_enter(win, buf)
   end)
 end
 
+---A query buffer is shown (or focused) elsewhere: its last results take over the results window, if it's
+---open in this tab. A query that hasn't run leaves the results that are there (their status line names
+---their query); the window never opens by itself.
+---@param results_win integer
+---@param buf integer
+local function follow(results_win, buf)
+  if is_results(buf) or vim.api.nvim_win_get_config(0).relative ~= '' then return end -- floats: pads, pickers
+  local results = pairing.results_for(buf)
+  if not results or vim.api.nvim_win_get_buf(results_win) == results then return end
+  if vim.api.nvim_win_get_tabpage(results_win) ~= vim.api.nvim_get_current_tabpage() then return end
+  M.show(results_win, results)
+end
+
+local group = vim.api.nvim_create_augroup('EnhanceResultsWindow', { clear = true })
 vim.api.nvim_create_autocmd('BufWinEnter', {
-  group = vim.api.nvim_create_augroup('EnhanceResultsWindow', { clear = true }),
+  group = group,
   callback = function(args)
+    local results_win = require('enhance.explorer').get_results_window()
+    if not (results_win and vim.api.nvim_win_is_valid(results_win)) then return end
     local win = vim.api.nvim_get_current_win()
-    if win ~= require('enhance.explorer').get_results_window() then return end
-    on_enter(win, args.buf)
+    if win == results_win then
+      on_enter(win, args.buf)
+    else
+      follow(results_win, args.buf)
+    end
+  end,
+})
+vim.api.nvim_create_autocmd('BufEnter', {
+  group = group,
+  callback = function(args)
+    local results_win = require('enhance.explorer').get_results_window()
+    if results_win and vim.api.nvim_win_is_valid(results_win) and vim.api.nvim_get_current_win() ~= results_win then
+      follow(results_win, args.buf)
+    end
   end,
 })
 

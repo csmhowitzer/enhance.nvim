@@ -71,4 +71,51 @@ describe('results window guard', function()
     assert.equals(before, vim.api.nvim_win_get_buf(editor))
     assert.equals(r, vim.api.nvim_win_get_buf(results_win))
   end)
+
+  describe('following the query', function()
+    it("showing a query that has run brings its results; one that hasn't leaves them", function()
+      local q1, r1 = query_buf(), results_buf({ 'R1' })
+      local q2, r2 = query_buf(), results_buf({ 'R2' })
+      local q3 = query_buf()
+      pairing.set(q1, r1); pairing.set(q2, r2)
+      results_window.show(results_win, r1)
+      vim.api.nvim_set_current_win(editor)
+      vim.cmd('buffer ' .. q2)
+      assert.equals(r2, vim.api.nvim_win_get_buf(results_win))
+      vim.cmd('buffer ' .. q3)
+      assert.equals(r2, vim.api.nvim_win_get_buf(results_win), 'Q3 has not run: R2 stays')
+      vim.cmd('buffer ' .. q1)
+      assert.equals(r1, vim.api.nvim_win_get_buf(results_win))
+      assert.equals(editor, vim.api.nvim_get_current_win())
+    end)
+
+    it('never opens the results window by itself', function()
+      local q, r = query_buf(), results_buf({ 'R' })
+      pairing.set(q, r)
+      vim.api.nvim_win_close(results_win, true)
+      vim.cmd('buffer ' .. q)
+      assert.equals(1, #vim.api.nvim_tabpage_list_wins(0))
+    end)
+
+    it('names the query in the status line', function()
+      local results = require('enhance.results')
+      local saved = { package.loaded['enhance.explorer'], vim.schedule, vim.notify }
+      package.loaded['enhance.explorer'] = {
+        get_result_buffer_info = function() return nil end,
+        associate_result_buffer = function() end,
+        get_results_window = function() return results_win end,
+        set_results_window = function() end,
+        refresh_explorer = function() end,
+      }
+      vim.schedule, vim.notify = function() end, function() end
+      local q = query_buf()
+      vim.api.nvim_buf_set_name(q, vim.fn.tempname() .. '/orders-by-day.sql')
+      local ok, err = pcall(results.display, { '| a |', '| - |', '| 1 |' }, { type = 'sqlite', name = 'Dev' }, q,
+        { execution_time = 1, row_count = 1, connection_name = 'Dev', db_type = 'sqlite', timestamp = '10:42:00' })
+      package.loaded['enhance.explorer'], vim.schedule, vim.notify = saved[1], saved[2], saved[3]
+      assert(ok, err)
+      local first = vim.api.nvim_buf_get_lines(pairing.results_for(q), 0, 1, false)[1]
+      assert.matches('10:42:00 | orders%-by%-day$', first)
+    end)
+  end)
 end)

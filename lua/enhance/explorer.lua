@@ -2564,6 +2564,45 @@ local function generate_table_script(connection, table_name, script_type, callba
 	return nil
 end
 
+---Runs from buffers outside Enhance (scratch pads, other plugins) as temp query buffers: one per source
+---@type table<string, integer> connection + source -> temp bufnr
+local run_copies = {}
+
+---Copy a query run from another buffer into a titled temp buffer, so it shows (with its results) under the
+---connection's Buffers. The source's next runs update the same buffer, this session or the next.
+---@param connection table
+---@param source_bufnr integer
+---@param query string
+---@param title string
+---@return integer? bufnr
+local function copy_run(connection, source_bufnr, query, title)
+	local source = vim.api.nvim_buf_get_name(source_bufnr)
+	local key = connection.name .. "\0" .. (source ~= "" and source or tostring(source_bufnr))
+	local buf = run_copies[key]
+	local path = buf and vim.api.nvim_buf_is_valid(buf) and vim.api.nvim_buf_get_name(buf) or nil
+	if not path then
+		-- the newest temp file of an earlier session's run of this source, else a new one
+		local tmp_dir = get_connection_tmp_dir(connection)
+		if not tmp_dir then return nil end
+		local context = title:gsub("[^%w._-]", "_"):sub(1, 100)
+		local existing = vim.fn.glob(tmp_dir .. "/*-" .. vim.fn.escape(context, "[]*?") .. ".sql", false, true)
+		table.sort(existing)
+		path = existing[#existing] or next_tmp_filename(connection, title)
+		if not path then return nil end
+		buf = vim.fn.bufadd(path)
+	end
+	local lines = vim.split(query, "\n", { plain = true })
+	vim.fn.writefile(lines, path)
+	vim.fn.bufload(buf)
+	vim.api.nvim_buf_set_lines(buf, 0, -1, false, lines)
+	vim.bo[buf].modified = false
+	vim.b[buf].enhance_connection = connection
+	require("enhance.query").setup_keymaps(buf)
+	add_buffer_to_tracking(connection.name, buf, path)
+	run_copies[key] = buf
+	return buf
+end
+
 ---Create new buffer with script (NO auto-execution)
 ---@param connection table Database connection
 ---@param script string SQL script content
@@ -4264,6 +4303,7 @@ end
 M._node_at = node_at
 M._prune_tmp_files = function(days, now) return prune_tmp_files(days, now) end
 M._get_buffers_for_connection = get_buffers_for_connection
+M.copy_run = copy_run
 M._get_saved_queries_for_connection = get_saved_queries_for_connection
 M._confirm_delete = function(message, callback) return confirm_delete(message, callback) end
 M._line_spans = function(line, node) return line_spans(line, node) end

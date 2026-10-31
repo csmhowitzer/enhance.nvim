@@ -52,10 +52,38 @@ function M.pick_connection(on_choice, opts)
   }, on_choice)
 end
 
+---A title for a run copied from a buffer: a scratch pad's "<file> <branch>" from its encoded file name
+---("…Scratch Pad (Orders.cs)|/path/to/project|main.sql"), else the buffer's file name
+---@param bufnr integer
+---@return string
+local function run_title(bufnr)
+  local name = vim.fn.fnamemodify(vim.api.nvim_buf_get_name(bufnr), ':t:r')
+  name = name:gsub('_%%(%x%x)', function(hex) return string.char(tonumber(hex, 16)) end)
+  local file, branch = name:match('%((.-)%)'), name:match('|([^|]*)$')
+  if file then name = 'pad ' .. file .. (branch and branch ~= '' and ' ' .. branch or '') end
+  name = vim.trim((name:gsub('[^%w._-]+', '-'))):gsub('^%-+', ''):gsub('%-+$', '')
+  return name ~= '' and name:sub(1, 60) or 'run'
+end
+
+---A run from a buffer outside Enhance (a scratch pad) also lands in a titled temp query buffer, with its
+---results, under the connection's Buffers in the explorer
+---@param connection table
+---@param bufnr integer?
+---@param query string
+---@param title string?
+local function copy_run(connection, bufnr, query, title)
+  if not (bufnr and vim.api.nvim_buf_is_valid(bufnr)) then return end
+  local explorer = require('enhance.explorer')
+  if explorer._is_query_file(vim.api.nvim_buf_get_name(bufnr)) then return end -- already Enhance's own
+  local ok, copy = pcall(explorer.copy_run, connection, bufnr, query, title or run_title(bufnr))
+  if ok and copy then require('enhance.pairing').set_copy(bufnr, copy) end
+end
+
 ---Run a query and show the results in enhance's results window.
 ---Completion is announced with `User EnhanceQueryDone` (see README).
 ---@param query string
----@param opts { connection: string|ConnectionConfig, bufnr?: integer } bufnr: buffer the query came from
+---@param opts { connection: string|ConnectionConfig, bufnr?: integer, title?: string } bufnr: buffer the query came from;
+---title: name of the temp buffer the run is copied into when bufnr isn't an Enhance query buffer
 ---@return boolean ok
 ---@return string? err
 function M.execute(query, opts)
@@ -65,6 +93,7 @@ function M.execute(query, opts)
   end
   local connection, err = resolve(opts.connection)
   if not connection then return false, err end
+  copy_run(connection, opts.bufnr, query, opts.title)
   require('enhance.executor').execute(connection, query, opts.bufnr)
   return true
 end
@@ -105,5 +134,7 @@ end
 function M.attached(bufnr)
   return vim.api.nvim_buf_is_valid(bufnr) and vim.b[bufnr].enhance_attached or nil
 end
+
+M._run_title = run_title
 
 return M

@@ -639,7 +639,7 @@ change. `api.version` is bumped only for breaking changes.
 | `connections()` | All configured connections |
 | `get_connection(name)` | A connection by name, or `nil` |
 | `pick_connection(on_choice, opts?)` | Ask for a connection with `vim.ui.select` (`nil` when cancelled) |
-| `execute(query, { connection, bufnr? })` | Run a query (connection name or table) and show results in the results window; returns `ok, err` |
+| `execute(query, { connection, bufnr?, title? })` | Run a query (connection name or table) and show results in the results window; returns `ok, err`. A run from a buffer that isn't an enhance query buffer (e.g. a scratch pad) is also copied into a temp query buffer named `title` (default: from the buffer's file name), which shows with its results under the connection's Buffers; that source's later runs update the same buffer |
 | `attach(bufnr, connection)` | Make any SQL buffer connection-aware without adding it to the explorer: SQL Server table/column completion via vim-dadbod-completion |
 | `detach(bufnr)` / `attached(bufnr)` | Undo `attach` / the attached connection name |
 

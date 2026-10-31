@@ -1,10 +1,14 @@
 -- Which results buffer holds which query buffer's last run: one entry per query buffer, for every query
 -- that runs (explorer buffers, attached buffers, scratch pads). Re-running a query reuses its results buffer.
+-- A scratch pad's run is also copied into a temp query buffer, which shares the pad's results.
 
 local M = {}
 
 ---@type table<integer, integer> query bufnr -> results bufnr
 local results_of = {}
+
+---@type table<integer, integer> source bufnr (a scratch pad) -> its run's temp query buffer
+local copies = {}
 
 ---The results buffer of a query buffer's last run
 ---@param query_bufnr integer?
@@ -20,6 +24,9 @@ end
 ---@param results_bufnr integer
 ---@return integer?
 function M.query_for(results_bufnr)
+  for _, copy in pairs(copies) do -- a pad's run: its temp buffer is the query Enhance shows
+    if results_of[copy] == results_bufnr and vim.api.nvim_buf_is_valid(copy) then return copy end
+  end
   for query, results in pairs(results_of) do
     if results == results_bufnr and vim.api.nvim_buf_is_valid(query) then return query end
   end
@@ -30,6 +37,23 @@ end
 ---@param results_bufnr integer
 function M.set(query_bufnr, results_bufnr)
   results_of[query_bufnr] = results_bufnr
+  local copy = M.copy_of(query_bufnr)
+  if copy then results_of[copy] = results_bufnr end
+end
+
+---Record the temp query buffer a source's run was copied into (it shares the source's results)
+---@param source_bufnr integer
+---@param copy_bufnr integer
+function M.set_copy(source_bufnr, copy_bufnr)
+  copies[source_bufnr] = copy_bufnr
+end
+
+---@param source_bufnr integer?
+---@return integer?
+function M.copy_of(source_bufnr)
+  local copy = source_bufnr and copies[source_bufnr]
+  if copy and vim.api.nvim_buf_is_valid(copy) then return copy end
+  return nil
 end
 
 ---Forget a query buffer (it was deleted); its results buffer is left to the caller
@@ -62,6 +86,7 @@ vim.api.nvim_create_autocmd('BufWipeout', {
   group = vim.api.nvim_create_augroup('EnhancePairing', { clear = true }),
   callback = function(args)
     results_of[args.buf] = nil
+    copies[args.buf] = nil
     for query, results in pairs(results_of) do
       if results == args.buf then results_of[query] = nil end
     end

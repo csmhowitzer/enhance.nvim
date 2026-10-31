@@ -296,8 +296,10 @@ function M.display(lines, connection, query_bufnr, metadata)
   local explorer = require("enhance.explorer")
   local timestamp = os.date("%H:%M:%S")
   local config = require("enhance").get_config()
-  local query_name = query_bufnr and vim.api.nvim_buf_is_valid(query_bufnr)
-    and vim.fn.fnamemodify(vim.api.nvim_buf_get_name(query_bufnr), ':t:r') or ''
+  -- a scratch pad's run is shown as (and named after) its temp copy
+  local shown_query = require('enhance.pairing').copy_of(query_bufnr) or query_bufnr
+  local query_name = shown_query and vim.api.nvim_buf_is_valid(shown_query)
+    and vim.fn.fnamemodify(vim.api.nvim_buf_get_name(shown_query), ':t:r') or ''
   if metadata and query_name ~= '' then metadata.query_name = query_name end
 
   -- Count non-empty lines (excluding potential headers)
@@ -368,7 +370,7 @@ function M.display(lines, connection, query_bufnr, metadata)
 
   -- Re-running a query reuses its results buffer (any query: explorer buffers, attached buffers, pads)
   local pairing = require('enhance.pairing')
-  local buf = pairing.results_for(query_bufnr)
+  local buf = pairing.results_for(query_bufnr) or pairing.results_for(pairing.copy_of(query_bufnr))
     or query_bufnr and explorer.get_result_buffer_info(query_bufnr)
   if buf and not vim.api.nvim_buf_is_valid(buf) then buf = nil end
   if not buf then
@@ -419,9 +421,10 @@ function M.display(lines, connection, query_bufnr, metadata)
   result_state.set(buf, 'enhance_result_sections', build_result_sections(lines, result_rows, metadata, offset))
   M.render_datatypes(buf)
 
-  -- Associate result buffer with query buffer
+  -- Associate result buffer with query buffer (and a pad's temp copy, for the explorer)
   if query_bufnr then
     explorer.associate_result_buffer(query_bufnr, buf, timestamp)
+    if shown_query ~= query_bufnr then explorer.associate_result_buffer(shown_query, buf, timestamp) end
   end
 
   -- Get or create results window

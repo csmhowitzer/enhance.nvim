@@ -147,6 +147,8 @@ describe('SQL Server structured query execution', function()
         resolve = function() return root .. '/tests/fixtures/helper_process.py' end,
         spawn = function(cmd, opts, callback) return vim.system({ 'python3', cmd[1] }, opts, callback) end,
         schedule = vim.schedule,
+        after = real_runner._after,
+        grace_ms = function() return 2000 end,
       })
     end }
     local buf = buffer()

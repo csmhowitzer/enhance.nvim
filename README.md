@@ -190,6 +190,7 @@ require("enhance").setup({
 | `keymaps.save_query` | string | `:w` | Keymap to save query |
 | `syntax.tsql` | boolean | `true` | T-SQL colours for SQL Server query buffers and buffers attached through the API (DB pads), instead of treesitter's `sql` parser, which can't parse T-SQL |
 | `tmp_retention_days` | number \| false | `14` | Temporary query files (New Query, auto-saved on quit) untouched for this many days and not open are deleted when the workspace starts; saved queries are never touched. `false` keeps them all |
+| `cancel_grace_seconds` | number | `5` | When you cancel a query (or it times out), the helper is asked to stop it on the server and gets this long to do so before it's killed. A killed helper only drops the connection, so a statement that returns nothing (a long `UPDATE`) may still finish; you're warned when that happens. `0` kills straight away |
 | `highlights` | table | `{}` | Replace any `Enhance*` highlight group (see Highlight groups) |
 | `syntax.all_sql_files` | boolean | `false` | Also use the T-SQL colours for every other `.sql` file, except buffers tied to another engine |
 | `ui.results_position` | string | `"split"` | Results window position |

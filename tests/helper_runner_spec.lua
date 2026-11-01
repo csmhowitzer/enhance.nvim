@@ -1,5 +1,5 @@
 describe('asynchronous helper lifecycle', function()
-  local runner, calls, queue, completion, process, deps
+  local runner, calls, queue, completion, process, deps, timers
   local connection = { server = 'unused', database = 'unused', user = 'reader', password = 'secret-password' }
   local function success()
     return { code = 0, signal = 0, stdout = vim.json.encode({ protocol = 1, ok = true,
@@ -12,7 +12,7 @@ describe('asynchronous helper lifecycle', function()
     for _, callback in ipairs(pending) do callback() end
   end
   before_each(function()
-    calls, queue = {}, {}
+    calls, queue, timers = {}, {}, {}
     process = { kill = function(_, signal) calls[#calls + 1] = { 'kill', signal } end }
     deps = {
       resolve = function() calls[#calls + 1] = { 'resolve' }; return '/verified/helper' end,
@@ -22,8 +22,25 @@ describe('asynchronous helper lifecycle', function()
         return process
       end,
       schedule = function(callback) queue[#queue + 1] = callback end,
+      after = function(ms, callback)
+        local timer = { ms = ms, callback = callback }
+        timers[#timers + 1] = timer
+        return function() timer.stopped = true end
+      end,
+      grace_ms = function() return 5000 end,
     }
   end)
+  ---Fire the pending timer set for `ms`
+  local function fire(ms)
+    for _, timer in ipairs(timers) do
+      if timer.ms == ms and not timer.stopped and not timer.fired then
+        timer.fired = true
+        timer.callback()
+        return true
+      end
+    end
+    return false
+  end
   local function create() runner = require('enhance.helper_runner')._new(deps); return runner end
 
   it('sends exact SQL and credentials only through stdin, with EOF and a finite deadline', function()
@@ -39,7 +56,8 @@ describe('asynchronous helper lifecycle', function()
     assert.is_false(spawn[3].text)
     assert.is_false(spawn[3].stderr)
     assert.equals(240, vim.json.decode(spawn[3].stdin).commandTimeoutSeconds)
-    assert.equals(260000, spawn[3].timeout)
+    assert.is_nil(spawn[3].timeout) -- Enhance's own deadline: stopped like a cancel, not SIGTERM
+    assert.equals(260000, timers[1].ms)
     completion(success())
     assert.is_nil(received)
     flush()
@@ -108,8 +126,7 @@ describe('asynchronous helper lifecycle', function()
     assert.is_nil(received[2])
   end)
 
-  for _, case in ipairs({ { 'timeout', 124, 0, 'SQL Server helper timed out' },
-    { 'signal', 0, 15, 'SQL Server helper terminated unexpectedly' },
+  for _, case in ipairs({ { 'signal', 0, 15, 'SQL Server helper terminated unexpectedly' },
     { 'malformed output', 0, 0, 'Invalid SQL Server helper response' } }) do
     it('handles ' .. case[1] .. ' without raw fallbacks or stderr leakage', function()
       local received, err
@@ -129,16 +146,41 @@ describe('asynchronous helper lifecycle', function()
     assert.equals(1, count)
   end)
 
-  it('cancels a running process once and ignores its later completion', function()
+  it('asks a running helper to stop (SIGINT) and reports once it has exited', function()
     local count, err = 0
     create():run(connection, 'SELECT 1', function(_, value) count, err = count + 1, value end)
     assert.is_true(runner:cancel())
     assert.is_false(runner:cancel())
-    completion(success())
+    assert.are.same({ 'kill', 'sigint' }, calls[3])
+    flush()
+    assert.equals(0, count, 'nothing reported until the helper exits')
+    completion({ code = 1, signal = 0, stdout = '' })
     flush()
     assert.equals(1, count)
     assert.equals('SQL Server helper cancelled', err)
-    assert.are.same({ 'kill', 'sigkill' }, calls[3])
+    assert.equals(3, #calls, 'exited within the grace period: never killed')
+    assert.is_false(fire(5000), 'grace timer stopped')
+  end)
+
+  it('kills a helper that has not stopped after the grace period, and says the cancel is unconfirmed', function()
+    local err
+    create():run(connection, 'SELECT 1', function(_, value) err = value end)
+    runner:cancel()
+    assert.is_true(fire(5000))
+    assert.are.same({ 'kill', 'sigkill' }, calls[4])
+    completion({ code = 0, signal = 9, stdout = '' })
+    flush()
+    assert.matches('^SQL Server helper cancelled; cancel not confirmed', err)
+  end)
+
+  it('stops a helper past its deadline the same way and reports a timeout', function()
+    local err
+    create():run(connection, 'SELECT 1', function(_, value) err = value end)
+    assert.is_true(fire(260000))
+    assert.are.same({ 'kill', 'sigint' }, calls[3])
+    completion({ code = 1, signal = 0, stdout = '' })
+    flush()
+    assert.equals('SQL Server helper timed out', err)
   end)
 
   it('cancels a scheduled result before delivery without killing an exited process', function()
@@ -169,7 +211,7 @@ describe('asynchronous helper lifecycle', function()
     create():run(connection, 'SELECT 1', function() old_count = old_count + 1 end)
     local old_completion = completion
     runner:run(connection, 'SELECT 2', function() end)
-    assert.are.same({ 'kill', 'sigkill' }, calls[3])
+    assert.are.same({ 'kill', 'sigint' }, calls[3])
     old_completion(success())
     flush()
     assert.equals(0, old_count)
@@ -211,7 +253,7 @@ describe('asynchronous helper lifecycle', function()
 
   it('uses validated timeout overrides and rejects invalid process deadlines before spawning', function()
     create():run(connection, 'SELECT 1', function() end, { process_timeout_ms = 1000 })
-    assert.equals(1000, calls[2][3].timeout)
+    assert.equals(1000, timers[1].ms)
     for _, timeout in ipairs({ 0, -1, false, '1000', 1.5 }) do
       calls = {}
       local err
@@ -225,7 +267,7 @@ describe('asynchronous helper lifecycle', function()
   it('keeps an explicit shorter command override and matching process deadline', function()
     create():run(connection, 'SELECT 1', function() end, { command_timeout_seconds = 60 })
     assert.equals(60, vim.json.decode(calls[2][3].stdin).commandTimeoutSeconds)
-    assert.equals(80000, calls[2][3].timeout)
+    assert.equals(80000, timers[1].ms)
   end)
 
   it('uses only offline cache lookup in the production constructor, never install', function()
@@ -261,6 +303,8 @@ describe('asynchronous helper lifecycle', function()
         end)
       end,
       schedule = vim.schedule,
+      after = require("enhance.helper_runner")._after,
+      grace_ms = function() return 2000 end,
     })
     return owner, lifecycle
   end
@@ -290,6 +334,19 @@ describe('asynchronous helper lifecycle', function()
     assert.is_true(lifecycle.exit.signal ~= 0 or lifecycle.exit.code ~= 0)
     assert.equals(1, count)
     assert.equals('SQL Server helper cancelled', failure)
+  end)
+
+  it('kills a real helper that ignores the cancel once the grace period is over', function()
+    local done, failure = false
+    local owner, lifecycle = real_runner()
+    owner:run(connection, '__ignore_cancel__', function(_, err) done, failure = true, err end)
+    vim.wait(300) -- let it install its SIGINT handler
+    local started = vim.uv.hrtime()
+    owner:cancel()
+    assert.is_true(vim.wait(6000, function() return done end, 10))
+    assert.is_true((vim.uv.hrtime() - started) / 1e6 >= 1900, 'waited for the grace period first')
+    assert.equals(9, lifecycle.exit.signal)
+    assert.matches('cancel not confirmed', failure)
   end)
 
   it('bounds a real hung process with the asynchronous process deadline', function()

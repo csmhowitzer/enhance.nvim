@@ -10,6 +10,8 @@ local M = {}
 ---@field resolve fun(): string?, string? Offline verified cache lookup, never install
 ---@field spawn fun(cmd: string[], opts: table, callback: function): vim.SystemObj
 ---@field schedule fun(callback: function)
+---@field after fun(ms: integer, callback: function): function Run once after ms; returns a stop function
+---@field grace_ms fun(): integer How long a cancelled helper gets to stop the query before it's killed
 
 ---@class EnhanceHelperOperation
 ---@field callback EnhanceHelperCallback
@@ -19,6 +21,10 @@ local M = {}
 ---@field cancelled boolean
 ---@field response EnhanceHelperDecodedResponse?
 ---@field error string?
+---@field exited boolean
+---@field stopping boolean SIGINT sent
+---@field forced boolean Killed after the grace period: the server may not have stopped the query
+---@field timed_out boolean
 
 ---@class EnhanceHelperRunner
 ---@field private active EnhanceHelperOperation?
@@ -26,12 +32,18 @@ local M = {}
 local Runner = {}
 Runner.__index = Runner
 
-local function stop(operation)
-  if not operation.completed and operation.process then
-    -- Cancellation is process termination, not SQL replay or a driver transaction command.
-    -- KILL avoids leaving a hung helper alive after the UI relinquishes ownership.
+---Ask the helper to stop (SIGINT: its driver cancels the query on the server — SQL Server's attention,
+---MySQL's KILL QUERY, PostgreSQL's cancel request), then kill it if it hasn't exited after the grace period.
+---Killing alone only drops the connection, and a statement that sends nothing back keeps running.
+local function stop(self, operation)
+  if operation.exited or operation.stopping or not operation.process then return end
+  operation.stopping = true
+  pcall(operation.process.kill, operation.process, 'sigint')
+  operation.stop_force = self.deps.after(self.deps.grace_ms(), function()
+    if operation.exited then return end
+    operation.forced = true
     pcall(operation.process.kill, operation.process, 'sigkill')
-  end
+  end)
 end
 
 ---@param operation EnhanceHelperOperation
@@ -46,17 +58,20 @@ local function deliver(self, operation)
   end)
 end
 
----Terminate the owned request and deliver one scheduled cancellation.
----Also overrides an exited result that has not yet reached its scheduled callback.
+---Cancel the owned request: the helper is asked to stop the query, and the callback runs once it has
+---(or was killed). Also overrides an exited result that has not yet reached its scheduled callback.
 ---@return boolean cancelled False if idle or already cancelled
 function Runner:cancel()
   local operation = self.active
   if not operation or operation.cancelled then return false end
   operation.cancelled = true
-  operation.response, operation.error = nil, (operation.label or 'SQL Server') .. ' helper cancelled'
-  stop(operation)
-  operation.completed = true
-  deliver(self, operation)
+  if operation.completed or not operation.process then
+    operation.completed = true
+    operation.response, operation.error = nil, (operation.label or 'SQL Server') .. ' helper cancelled'
+    deliver(self, operation)
+  else
+    stop(self, operation)
+  end
   return true
 end
 
@@ -69,9 +84,10 @@ end
 function Runner:run(connection, query, callback, opts)
   assert(type(callback) == 'function', 'SQL Server helper callback is required')
   local previous = self.active
-  self.active = nil -- Invalidate callbacks before terminating the predecessor.
-  if previous then stop(previous) end
-  local operation = { callback = callback, completed = false, queued = false, cancelled = false }
+  self.active = nil -- Invalidate callbacks before stopping the predecessor.
+  if previous then stop(self, previous) end
+  local operation = { callback = callback, completed = false, queued = false, cancelled = false,
+    exited = false, stopping = false, forced = false, timed_out = false }
   self.active = operation
   local function fail(message)
     operation.completed = true
@@ -99,13 +115,22 @@ function Runner:run(connection, query, callback, opts)
   if not resolved or type(path) ~= 'string' or path == '' then
     fail(label .. ' helper unavailable; rebuild enhance.nvim in lazy.nvim'); return
   end
+  -- Enhance's own deadline (not vim.system's, which sends SIGTERM): stopped like a cancel
+  local stop_deadline
   local started, process = pcall(self.deps.spawn, { path }, {
-    stdin = body, text = false, stderr = false, timeout = timeout,
+    stdin = body, text = false, stderr = false,
   }, function(output)
-    if self.active ~= operation or operation.completed or operation.cancelled then return end
+    operation.exited = true
+    if stop_deadline then stop_deadline() end
+    if operation.stop_force then operation.stop_force() end
+    if self.active ~= operation or operation.completed then return end
     operation.completed = true
-    if output.code == 124 then
-      operation.error = label .. ' helper timed out'
+    local unconfirmed = operation.forced
+      and '; cancel not confirmed: the helper was stopped and the statement may still finish on the server' or ''
+    if operation.cancelled then
+      operation.error = label .. ' helper cancelled' .. unconfirmed
+    elseif operation.timed_out then
+      operation.error = label .. ' helper timed out' .. unconfirmed
     elseif output.signal ~= 0 and output.signal ~= nil then
       operation.error = label .. ' helper terminated unexpectedly'
     else
@@ -117,12 +142,40 @@ function Runner:run(connection, query, callback, opts)
     fail('Failed to start ' .. label .. ' helper'); return
   end
   operation.process = process
+  stop_deadline = self.deps.after(timeout, function()
+    if operation.exited or operation.completed then return end
+    operation.timed_out = true
+    stop(self, operation)
+  end)
 end
 
 ---@param deps EnhanceHelperRunnerDependencies
 ---@return EnhanceHelperRunner
 local function new(deps)
   return setmetatable({ deps = deps }, Runner)
+end
+
+---Run `callback` once after `ms` (on libuv's loop); returns a function that stops it
+---@param ms integer
+---@param callback function
+---@return function
+local function after(ms, callback)
+  local timer = vim.uv.new_timer()
+  timer:start(ms, 0, function()
+    if not timer:is_closing() then timer:close() end
+    callback()
+  end)
+  return function()
+    if not timer:is_closing() then timer:stop(); timer:close() end
+  end
+end
+
+---`cancel_grace_seconds` in milliseconds (default 5 s)
+---@return integer
+local function grace_ms()
+  local ok, enhance = pcall(require, 'enhance')
+  local seconds = ok and type(enhance.get_config) == 'function' and (enhance.get_config() or {}).cancel_grace_seconds
+  return math.floor((type(seconds) == 'number' and seconds or 5) * 1000)
 end
 
 ---Create one owner per future query buffer/generation scope.
@@ -133,8 +186,11 @@ function M.new()
     resolve = function(db) return require('enhance.helper_install').path(db) end,
     spawn = function(cmd, opts, callback) return vim.system(cmd, opts, callback) end,
     schedule = vim.schedule,
+    after = after,
+    grace_ms = grace_ms,
   })
 end
 
 M._new = new
+M._after = after
 return M

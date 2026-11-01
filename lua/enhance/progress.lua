@@ -3,7 +3,7 @@
 
 local M = {}
 
----@type table<integer, { timer: uv.uv_timer_t, wins: table<integer, string>, start: integer }>
+---@type table<integer, { timer: uv.uv_timer_t, wins: table<integer, string>, start: integer, label: string }>
 local active = {}
 
 local LIMIT_S = 300 -- never show it longer than the slowest query timeout
@@ -28,7 +28,7 @@ end
 function M.start(bufnr, connection_name)
   if not bufnr or not vim.api.nvim_buf_is_valid(bufnr) then return end
   M.stop(bufnr)
-  local state = { start = vim.uv.hrtime(), wins = {} }
+  local state = { start = vim.uv.hrtime(), wins = {}, label = 'Running' }
   for _, win in ipairs(vim.fn.win_findbuf(bufnr)) do
     state.wins[win] = vim.api.nvim_get_option_value('winbar', { scope = 'local', win = win })
   end
@@ -37,8 +37,8 @@ function M.start(bufnr, connection_name)
   local function draw()
     local seconds = (vim.uv.hrtime() - state.start) / 1e9
     if seconds > LIMIT_S then return M.stop(bufnr) end
-    local text = ('%%#EnhanceStatusLabel# Running %%#EnhanceStatusSeparator#on %%#EnhanceStatusConnection#%s'
-      .. '%%#EnhanceStatusSeparator# … %%#EnhanceStatusTimestamp#%.1fs'):format(name, seconds)
+    local text = ('%%#EnhanceStatusLabel# %s %%#EnhanceStatusSeparator#on %%#EnhanceStatusConnection#%s'
+      .. '%%#EnhanceStatusSeparator# … %%#EnhanceStatusTimestamp#%.1fs'):format(state.label, name, seconds)
     for win in pairs(state.wins) do set_winbar(win, text) end
   end
   draw()
@@ -58,6 +58,13 @@ function M.stop(bufnr)
   state.timer:stop()
   state.timer:close()
   for win, previous in pairs(state.wins) do set_winbar(win, previous) end
+end
+
+---The query from `bufnr` is being cancelled: "Cancelling on <connection>…" until its results window says so
+---@param bufnr integer?
+function M.cancelling(bufnr)
+  local state = bufnr and active[bufnr]
+  if state then state.label = 'Cancelling' end
 end
 
 ---@param bufnr integer

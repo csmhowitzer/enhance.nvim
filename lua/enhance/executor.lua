@@ -608,13 +608,19 @@ vim.api.nvim_create_autocmd({ 'BufWipeout', 'VimLeavePre' }, {
 ---@param query_bufnr number?
 ---@return boolean
 function M.cancel_query(query_bufnr)
-  local key = query_bufnr or 0
-  local state = sqlserver_queries[key]
-  sqlserver_queries[key] = nil
-  require('enhance.progress').stop(query_bufnr)
-  return state ~= nil and state.runner:cancel() or false
+  local state = sqlserver_queries[query_bufnr or 0]
+  if not (state and state.runner:cancel()) then return false end
+  -- the helper stops the query on the server; the results window says how it went once it has
+  require('enhance.progress').cancelling(query_bufnr)
+  return true
 end
 M.cancel_sqlserver = M.cancel_query -- Compatibility alias for the shared query owner.
+
+---Drop a query owner without cancelling (tests swap runners between cases)
+---@param query_bufnr number?
+function M._forget_query(query_bufnr)
+  sqlserver_queries[query_bufnr or 0] = nil
+end
 
 ---Execute unchanged server SQL through the structured helper, never CLI text.
 ---@param connection table SQL Server connection
@@ -639,8 +645,9 @@ local function execute_helper(connection, query, query_bufnr)
       is_error = err ~= nil or not response.ok, transport = 'helper',
     }
     local lines
+    local cancelled = err and err:find(' helper cancelled', 1, true)
     if err then
-      lines = { 'Query Execution Failed', err }
+      lines = { cancelled and 'Query Cancelled' or 'Query Execution Failed', err }
       -- Also replace parsed metadata in a reused results buffer on transport errors.
       metadata.parsed_result = { headers = {}, rows = {}, metadata = { db_type = connection.type, transport = 'helper' } }
       metadata.result_rows = {}
@@ -670,7 +677,11 @@ local function execute_helper(connection, query, query_bufnr)
         end
       end
     end
-    if metadata.is_error then vim.notify('Query execution failed', vim.log.levels.ERROR) end
+    if cancelled then
+      vim.notify(err:find('not confirmed', 1, true) and err or 'Query cancelled', vim.log.levels.WARN)
+    elseif metadata.is_error then
+      vim.notify('Query execution failed', vim.log.levels.ERROR)
+    end
     require('enhance.results').display(lines, connection, query_bufnr, metadata)
     local query_upper = query:upper():gsub('^%s+', '')
     if not metadata.is_error and (query_upper:match('^CREATE%s+TABLE')

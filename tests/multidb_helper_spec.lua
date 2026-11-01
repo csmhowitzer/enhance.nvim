@@ -38,7 +38,7 @@ describe('structured MySQL and PostgreSQL execution', function()
         assert.equals('', rendered.parsed_result.rows[1][3])
         assert.is_true(rendered.result_rows[3].explicit_nulls)
       end)
-      if require('enhance.executor').cancel_query then require('enhance.executor').cancel_query() end
+      require('enhance.executor')._forget_query()
       package.loaded['enhance.helper_runner'], package.loaded['enhance.results'] = old_runner, old_results
       vim.fn.jobstart, vim.notify = old_job, old_notify
       assert.is_true(ok, tostring(err))

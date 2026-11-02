@@ -23,8 +23,7 @@ public sealed class MySqlExecutor : IQueryExecutor
     {
         var response = new HelperResponse();
         var timer = Stopwatch.StartNew();
-        string Safe(string text) => string.IsNullOrEmpty(request.Connection.Password) ? text
-            : text.Replace(request.Connection.Password, "[redacted]", StringComparison.Ordinal);
+        string Safe(string text) => Redaction.Apply(text, request.Connection.Password);
         try {
             await using var connection = new MySqlConnection(BuildConnection(request.Connection).ConnectionString);
             await connection.OpenAsync(cancellationToken);

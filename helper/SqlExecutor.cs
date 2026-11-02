@@ -29,8 +29,7 @@ public sealed class SqlExecutor : IQueryExecutor
     {
         var response = new HelperResponse();
         var timer = Stopwatch.StartNew();
-        string Safe(string message) => string.IsNullOrEmpty(request.Connection.Password)
-            ? message : message.Replace(request.Connection.Password, "[redacted]", StringComparison.Ordinal);
+        string Safe(string message) => Redaction.Apply(message, request.Connection.Password);
         try {
             await using var connection = new SqlConnection(BuildConnection(request.Connection).ConnectionString);
             connection.InfoMessage += (_, args) => {

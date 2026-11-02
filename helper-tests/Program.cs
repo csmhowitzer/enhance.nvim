@@ -170,6 +170,14 @@ await Test("preserves MySQL partial-zero dates, microseconds and integer identit
     return Task.CompletedTask;
 });
 
+await Test("redacts real passwords but never mangles messages with short ones", () => {
+    Check(Redaction.Apply("login failed for Xk92!fq", "Xk92!fq") == "login failed for [redacted]", "Password not redacted");
+    Check(Redaction.Apply("specific provider", "p") == "specific provider", "Short password mangled the message");
+    Check(Redaction.Apply("orders table", "order") == "orders table", "Five-character password redacted");
+    Check(Redaction.Apply("text", null) == "text", "Null password changed the text");
+    return Task.CompletedTask;
+});
+
 Console.WriteLine(JsonSerializer.Serialize(results));
 return results.Any(value => JsonSerializer.Serialize(value).Contains("\"ok\":false")) ? 1 : 0;
 

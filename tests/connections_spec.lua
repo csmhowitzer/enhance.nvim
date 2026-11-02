@@ -159,3 +159,23 @@ describe("enhance.connections", function()
     if not ok then error(err) end
   end)
 end)
+
+describe('buffer connections', function()
+  local connections = require('enhance.connections')
+  it('keep no password (or URL) in b:enhance_connection; for_buffer finds the full connection by name', function()
+    local full = { name = 'Secret DB', type = 'sqlserver', server = 'h', database = 'd', user = 'u',
+      password = 'hunter22', url = 'sqlserver://u:hunter22@h/d' }
+    local saved = connections.get_connection
+    connections.get_connection = function(name) return name == 'Secret DB' and full or nil end
+    local buf = vim.api.nvim_create_buf(false, true)
+    connections.set_buffer(buf, full)
+    local stored = vim.b[buf].enhance_connection
+    assert.is_nil(stored.password)
+    assert.is_nil(stored.url)
+    assert.equals('Secret DB', stored.name)
+    assert.is_nil(vim.inspect(vim.b[buf].enhance_connection):find('hunter22', 1, true))
+    assert.equals(full, connections.for_buffer(buf))
+    connections.get_connection = saved
+    vim.api.nvim_buf_delete(buf, { force = true })
+  end)
+end)

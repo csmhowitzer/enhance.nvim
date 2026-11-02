@@ -304,13 +304,9 @@ end
 ---@param bufnr integer
 ---@return table?
 function M.connection(bufnr)
-  local conn = vim.b[bufnr].enhance_connection
-  local name = vim.b[bufnr].enhance_attached or (type(conn) == 'table' and conn.name)
-  if name then
-    local ok, full = pcall(require('enhance.connections').get_connection, name)
-    if ok and full then return full end
-  end
-  return type(conn) == 'table' and conn or nil
+  local connections = require('enhance.connections')
+  local name = vim.b[bufnr].enhance_attached
+  return (name and connections.get_connection(name)) or connections.for_buffer(bufnr)
 end
 
 ---Omnifunc (<C-x><C-o>) for completion without blink

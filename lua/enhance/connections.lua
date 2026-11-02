@@ -77,6 +77,35 @@ function M.get_connection(name)
   return nil
 end
 
+---Fields never copied into a buffer variable (anyone can read those with :let b:)
+local SECRET = { password = true, url = true }
+
+---Remember a buffer's connection: b:enhance_connection gets a copy without the password (or a URL that can
+---hold one); for_buffer() returns the full connection
+---@param bufnr integer
+---@param conn table?
+function M.set_buffer(bufnr, conn)
+  if type(conn) ~= 'table' then
+    vim.b[bufnr].enhance_connection = nil
+    return
+  end
+  local public = {}
+  for key, value in pairs(conn) do
+    if not SECRET[key] then public[key] = value end
+  end
+  vim.b[bufnr].enhance_connection = public
+end
+
+---A buffer's full connection (password included), looked up by the name in b:enhance_connection
+---@param bufnr integer
+---@return table?
+function M.for_buffer(bufnr)
+  if not vim.api.nvim_buf_is_valid(bufnr) then return nil end
+  local public = vim.b[bufnr].enhance_connection
+  if type(public) ~= 'table' then return nil end
+  return (public.name and M.get_connection(public.name)) or public
+end
+
 ---Set current active connection
 ---@param conn table Connection to set as active
 function M.set_current(conn)

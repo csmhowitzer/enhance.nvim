@@ -48,7 +48,7 @@ function M.create_query_buffer(connection)
   vim.bo[buf].buftype = 'nofile'
 
   -- Store connection info in buffer variable
-  vim.b[buf].enhance_connection = connection
+  require("enhance.connections").set_buffer(buf, connection)
 
   -- Set buffer name
   local ok, err = pcall(vim.api.nvim_buf_set_name, buf, buf_name)
@@ -93,7 +93,7 @@ end
 function M.setup_keymaps(bufnr)
   local config = require("enhance").get_config()
 
-  require('enhance.completion').setup(bufnr, vim.b[bufnr].enhance_connection)
+  require('enhance.completion').setup(bufnr, require('enhance.connections').for_buffer(bufnr))
 
   -- Execute query keymap
   vim.keymap.set('n', config.keymaps.execute_query, function()
@@ -121,7 +121,7 @@ end
 ---Execute the entire buffer content
 ---@param bufnr integer Buffer number
 function M.execute_current_query(bufnr)
-  local connection = vim.b[bufnr].enhance_connection
+  local connection = require('enhance.connections').for_buffer(bufnr)
 
   if not connection then
     -- Show notification and helpful message in results window
@@ -157,7 +157,7 @@ end
 ---Execute visual selection
 ---@param bufnr integer Buffer number
 function M.execute_visual_selection(bufnr)
-  local connection = vim.b[bufnr].enhance_connection
+  local connection = require('enhance.connections').for_buffer(bufnr)
   if not connection then
     -- Show notification and helpful message in results window
     vim.notify("No database connection established", vim.log.levels.WARN)

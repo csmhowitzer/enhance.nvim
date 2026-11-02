@@ -2596,7 +2596,7 @@ local function copy_run(connection, source_bufnr, query, title)
 	vim.fn.bufload(buf)
 	vim.api.nvim_buf_set_lines(buf, 0, -1, false, lines)
 	vim.bo[buf].modified = false
-	vim.b[buf].enhance_connection = connection
+	require("enhance.connections").set_buffer(buf, connection)
 	require("enhance.query").setup_keymaps(buf)
 	add_buffer_to_tracking(connection.name, buf, path)
 	run_copies[key] = buf
@@ -2625,7 +2625,7 @@ local function create_script_buffer(connection, script, context)
 	local buf = vim.api.nvim_get_current_buf()
 
 	-- Store connection info
-	vim.b[buf].enhance_connection = connection
+	require("enhance.connections").set_buffer(buf, connection)
 
 	-- Set up keymaps
 	require("enhance.query").setup_keymaps(buf)
@@ -2686,7 +2686,7 @@ local function create_and_execute_query(connection, query, context)
 	local buf = vim.api.nvim_get_current_buf()
 
 	-- Store connection info
-	vim.b[buf].enhance_connection = connection
+	require("enhance.connections").set_buffer(buf, connection)
 
 	-- Set up keymaps
 	require("enhance.query").setup_keymaps(buf)
@@ -2752,7 +2752,7 @@ local function handle_open(line_num)
 							local new_buf = vim.api.nvim_get_current_buf()
 
 							-- Set connection on buffer
-							vim.b[new_buf].enhance_connection = conn
+							require("enhance.connections").set_buffer(new_buf, conn)
 
 							-- Set up keymaps
 							require("enhance.query").setup_keymaps(new_buf)
@@ -2825,7 +2825,7 @@ local function handle_open(line_num)
 							local new_buf = vim.api.nvim_get_current_buf()
 
 							-- Set connection on buffer
-							vim.b[new_buf].enhance_connection = conn
+							require("enhance.connections").set_buffer(new_buf, conn)
 
 							-- Set up keymaps
 							require("enhance.query").setup_keymaps(new_buf)
@@ -3033,7 +3033,7 @@ local function handle_enter(line_num)
 					pcall(vim.api.nvim_buf_set_name, query_buf, filename)
 
 					-- Set connection on buffer
-					vim.b[query_buf].enhance_connection = conn
+					require("enhance.connections").set_buffer(query_buf, conn)
 
 					-- Set up keymaps on buffer (may already exist, but ensure they're set)
 					require("enhance.query").setup_keymaps(query_buf)
@@ -3604,7 +3604,7 @@ function M.open_table_dashboard(connection, name, force)
 			vim.api.nvim_set_current_win(win)
 			vim.cmd('edit ' .. vim.fn.fnameescape(ref.path))
 			local buf = vim.api.nvim_get_current_buf()
-			vim.b[buf].enhance_connection = connection
+			require("enhance.connections").set_buffer(buf, connection)
 			require('enhance.query').setup_keymaps(buf)
 		else
 			data.fetch_definition(connection, ref.name, function(definition)
@@ -3973,7 +3973,7 @@ function M.new_query()
 	vim.b[buf].enhance_is_tmp = true
 
 	-- Associate with active connection
-	vim.b[buf].enhance_connection = active_connection
+	require("enhance.connections").set_buffer(buf, active_connection)
 
 	-- Set up query execution keymaps
 	require("enhance.query").setup_keymaps(buf)

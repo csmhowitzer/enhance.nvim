@@ -203,6 +203,23 @@ function M.refresh(connection)
   end)
 end
 
+---Whether a script changes what the catalog holds: CREATE / ALTER / DROP (also CREATE OR ALTER / REPLACE) of
+---a table, view, procedure, function or schema, or sp_rename. Comments are ignored.
+---@param query string
+---@return boolean
+function M.changes_schema(query)
+  local text = ' ' .. query:gsub('%-%-[^\n]*', ' '):gsub('/%*.-%*/', ' '):upper():gsub('%s+', ' ') .. ' '
+  if text:find('SP_RENAME', 1, true) then return true end
+  for _, verb in ipairs({ 'CREATE', 'ALTER', 'DROP' }) do
+    for _, object in ipairs({ 'TABLE', 'VIEW', 'PROCEDURE', 'PROC', 'FUNCTION', 'SCHEMA' }) do
+      for _, middle in ipairs({ ' ', ' OR ALTER ', ' OR REPLACE ', ' TEMPORARY ', ' TEMP ' }) do
+        if text:find('[^%w_]' .. verb .. middle .. object .. '[^%w_]') then return true end
+      end
+    end
+  end
+  return false
+end
+
 ---Whether enhance.catalog can read this connection's database (SQL Server, MySQL, PostgreSQL)
 ---@param connection table
 ---@return boolean

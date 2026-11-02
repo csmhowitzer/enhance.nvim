@@ -88,3 +88,18 @@ describe('enhance.catalog', function()
     assert.equals(before, #runs)
   end)
 end)
+
+describe('enhance.catalog schema changes', function()
+  local catalog = require('enhance.catalog')
+  it('spots DDL anywhere in a script, not in comments', function()
+    for _, q in ipairs({ 'CREATE TABLE x (a int)', 'select 1;\ncreate view v as select 1', 'DROP PROCEDURE dbo.p',
+      'CREATE OR ALTER FUNCTION f() RETURNS int AS BEGIN RETURN 1 END', 'create or replace view v as select 1',
+      'ALTER TABLE t ADD c int', "EXEC sp_rename 'a', 'b'", 'CREATE SCHEMA sales', 'create temporary table t (a int)' }) do
+      assert.is_true(catalog.changes_schema(q), q)
+    end
+    for _, q in ipairs({ 'SELECT * FROM t', 'UPDATE t SET created = 1', '-- DROP TABLE t\nSELECT 1',
+      '/* CREATE TABLE x */ SELECT 1', 'SELECT dropTableCount FROM t', 'INSERT INTO t VALUES (1)' }) do
+      assert.is_false(catalog.changes_schema(q), q)
+    end
+  end)
+end)

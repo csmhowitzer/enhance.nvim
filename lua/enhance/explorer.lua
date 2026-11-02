@@ -3846,6 +3846,9 @@ function M.refresh()
 		return
 	end
 
+	-- R also reloads enhance.bod's catalog (completion) for the connected database
+	if active_connection then pcall(require("enhance.catalog").refresh, active_connection) end
+
 	-- Invalidate pending lookups so their late results cannot repaint a new tree.
 	catalog_revision = catalog_revision + 1
 	for _, process in pairs(catalog_jobs) do process:kill(9) end

@@ -683,6 +683,10 @@ local function execute_helper(connection, query, query_bufnr)
       vim.notify('Query execution failed', vim.log.levels.ERROR)
     end
     require('enhance.results').display(lines, connection, query_bufnr, metadata)
+    -- enhance.bod's catalog follows schema changes anywhere in the script
+    if not metadata.is_error and require('enhance.catalog').changes_schema(query) then
+      require('enhance.catalog').refresh(connection)
+    end
     local query_upper = query:upper():gsub('^%s+', '')
     if not metadata.is_error and (query_upper:match('^CREATE%s+TABLE')
       or query_upper:match('^DROP%s+TABLE') or query_upper:match('^ALTER%s+TABLE')) then

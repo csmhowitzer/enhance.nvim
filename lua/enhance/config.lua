@@ -178,6 +178,8 @@ local function parse_sqlite_url(url)
   }, nil
 end
 
+local warn_if_readable -- defined with load_connections
+
 ---Percent-decode a URL part ("p%40ss" -> "p@ss")
 ---@param text string
 ---@return string
@@ -304,6 +306,22 @@ local function parse_connection_url(url)
   end
 end
 
+---Connections files already warned about this session
+---@type table<string, true>
+local warned_readable = {}
+
+---Warn (once a session) when other users can read the connections file: it holds passwords in plain text.
+---Skipped on Windows and Windows drives under WSL (/mnt/c…), where every file shows as readable.
+---@param path string
+warn_if_readable = function(path)
+  if warned_readable[path] or vim.fn.has("win32") == 1 or path:match("^/mnt/%a/") then return end
+  local stat = vim.uv.fs_stat(path)
+  if not stat or bit.band(stat.mode, tonumber("044", 8)) == 0 then return end
+  warned_readable[path] = true
+  vim.notify(("Enhance: %s holds passwords and other users can read it. Run: chmod 600 %s")
+    :format(path, vim.fn.shellescape(path)), vim.log.levels.WARN)
+end
+
 ---Load connections from JSON file (vim-dadbod-ui format)
 ---@param filepath string Path to connections JSON file
 ---@return table[] connections List of connections
@@ -325,6 +343,7 @@ function M.load_connections(filepath)
 
   local content = file:read("*all")
   file:close()
+  warn_if_readable(expanded_path)
 
   -- Parse JSON
   local ok, data = pcall(vim.json.decode, content)
@@ -484,5 +503,7 @@ M._parse_sqlserver_url = parse_sqlserver_url
 M._parse_mysql_url = parse_mysql_url
 M._parse_postgres_url = parse_postgres_url
 M._parse_connection_url = parse_connection_url
+M._warn_if_readable = function(path) return warn_if_readable(path) end
+M._reset_readable_warnings = function() warned_readable = {} end
 
 return M

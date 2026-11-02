@@ -71,3 +71,35 @@ describe('connection URLs', function()
     assert.same({ type = 'sqlite', path = '/tmp/x.db' }, ok('sqlite:///tmp/x.db'))
   end)
 end)
+
+describe('connections file permissions', function()
+  local config = require('enhance.config')
+  local saved_notify, notes, path
+
+  before_each(function()
+    config._reset_readable_warnings()
+    saved_notify, notes = vim.notify, {}
+    vim.notify = function(msg, level) notes[#notes + 1] = { msg, level } end
+    path = vim.fn.tempname() .. '-connections.json'
+    vim.fn.writefile({ '[]' }, path)
+  end)
+  after_each(function()
+    vim.notify = saved_notify
+    vim.fn.delete(path)
+  end)
+
+  it('warns once when other users can read it', function()
+    vim.uv.fs_chmod(path, tonumber('644', 8))
+    config.load_connections(path)
+    config.load_connections(path)
+    assert.equals(1, #notes)
+    assert.equals(vim.log.levels.WARN, notes[1][2])
+    assert.matches('chmod 600', notes[1][1])
+  end)
+
+  it('stays quiet for 600', function()
+    vim.uv.fs_chmod(path, tonumber('600', 8))
+    config.load_connections(path)
+    assert.equals(0, #notes)
+  end)
+end)

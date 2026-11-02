@@ -178,99 +178,112 @@ local function parse_sqlite_url(url)
   }, nil
 end
 
----Parse SQL Server URL
----@param url string SQL Server URL (e.g., "sqlserver://host/db;user=x;password=y;TrustServerCertificate=yes;")
----@return table? connection Parsed connection or nil
----@return string? error Error message if failed
-local function parse_sqlserver_url(url)
-  -- SQL Server format: sqlserver://host/database;param=value;param=value;
-  local host, database, params = url:match("^sqlserver://([^/]+)/([^;]+);?(.*)$")
-  if not host or not database then
-    return nil, "Invalid SQL Server URL format"
-  end
+---Percent-decode a URL part ("p%40ss" -> "p@ss")
+---@param text string
+---@return string
+local function decode(text)
+  return (text:gsub('%%(%x%x)', function(hex) return string.char(tonumber(hex, 16)) end))
+end
 
-  local conn = {
-    type = "sqlserver",
-    server = host,
-    database = database,
-  }
+---MySQL's ssl-mode values, as the helpers' modes
+local MYSQL_SSL_MODES = {
+  disabled = 'disable', preferred = 'prefer', required = 'require', verify_ca = 'verify-ca',
+  verify_identity = 'verify-full',
+}
 
-  -- Parse semicolon-separated parameters
-  if params and params ~= "" then
-    for param in params:gmatch("([^;]+)") do
-      local key, value = param:match("^([^=]+)=(.+)$")
-      if key and value then
-        key = key:lower()
-        if key == "user" then
-          conn.user = value
-        elseif key == "password" then
-          conn.password = value
-        elseif key == "trustservercertificate" then
-          conn.trust_server_certificate = (value:lower() == "yes" or value:lower() == "true")
-        end
-      end
+---Parse a network database URL: scheme://[user[:password]@]host[:port][/database][?key=value&…] and SQL
+---Server's scheme://host[:port]/database;key=value;… (both forms may be combined). Every part is
+---percent-decoded, so a password can hold "@", ":", "/" or ";" (as %40, %3A, %2F, %3B); an unencoded "@"
+---in the password also works (the last "@" before the host ends the credentials).
+---@param url string
+---@param kind 'sqlserver'|'mysql'|'postgres'
+---@param label string For errors (never includes the URL: it may hold a password)
+---@return table? connection
+---@return string? error
+local function parse_network_url(url, kind, label)
+  local rest = url:match('^[%w+]+://(.*)$')
+  if not rest then return nil, 'Invalid ' .. label .. ' URL format' end
+
+  -- credentials: up to the last "@" that is followed by host[:port]/
+  local userinfo
+  for at = #rest, 1, -1 do
+    if rest:sub(at, at) == '@' and rest:sub(at + 1):match('^[^@/;?]+/') then
+      userinfo, rest = rest:sub(1, at - 1), rest:sub(at + 1)
+      break
     end
   end
 
+  local hostport, path = rest:match('^([^/;?]*)(.*)$')
+  local database, params = path:match('^/([^;?]*)(.*)$')
+  if not database then database, params = '', path end
+
+  local conn = { type = kind }
+  if userinfo then
+    local user, password = userinfo:match('^([^:]*):(.*)$')
+    conn.user = decode(user or userinfo)
+    if password then conn.password = decode(password) end
+  end
+
+  -- host, [IPv6], host:port, SQL Server's host,port and host\instance
+  local host, port = hostport:match('^%[(.-)%]:?(%d*)$')
+  if not host then host, port = hostport:match('^([^:,]*)[:,]?(%d*)$') end
+  if not host or host == '' then return nil, 'Invalid ' .. label .. ' URL: missing or bad host' end
+  if port ~= '' then
+    port = tonumber(port)
+    if not port or port < 1 or port > 65535 then return nil, 'Invalid ' .. label .. ' URL: bad port' end
+    conn.port = port
+  end
+  conn[kind == 'sqlserver' and 'server' or 'host'] = decode(host)
+
+  -- parameters: ?a=b&c=d and ;a=b;c=d
+  for key, value in (params or ''):gmatch('[;?&]%s*([^=;&]+)=([^;&]*)') do
+    key, value = decode(key):lower():gsub('[%s_-]', ''), decode(value)
+    if key == 'user' or key == 'uid' or key == 'userid' then
+      conn.user = value
+    elseif key == 'password' or key == 'pwd' then
+      conn.password = value
+    elseif key == 'database' or key == 'initialcatalog' then
+      database = value
+    elseif key == 'trustservercertificate' then
+      conn.trust_server_certificate = value:lower() == 'yes' or value:lower() == 'true'
+    elseif key == 'sslmode' then
+      conn.ssl_mode = MYSQL_SSL_MODES[value:lower():gsub('-', '_')] or value:lower()
+    end
+  end
+
+  database = decode(database)
+  if database == '' then return nil, 'Invalid ' .. label .. ' URL: missing database' end
+  conn.database = database
+  if kind ~= 'sqlserver' then
+    if not conn.user then return nil, 'Invalid ' .. label .. ' URL: missing user' end
+    conn.port = conn.port or (kind == 'mysql' and 3306 or 5432)
+  end
   return conn, nil
 end
 
+---Parse SQL Server URL
+---@param url string e.g. "sqlserver://host:1433/db;user=x;password=y;TrustServerCertificate=yes" or
+---"sqlserver://user:password@host:1433/db"
+---@return table? connection
+---@return string? error
+local function parse_sqlserver_url(url)
+  return parse_network_url(url, 'sqlserver', 'SQL Server')
+end
+
 ---Parse MySQL URL
----@param url string MySQL URL (e.g., "mysql://user:password@host:port/database" or "mysql://user@host:port/database")
----@return table? connection Parsed connection or nil
----@return string? error Error message if failed
+---@param url string e.g. "mysql://user:password@host:3306/database?ssl-mode=REQUIRED"
+---@return table? connection
+---@return string? error
 local function parse_mysql_url(url)
-  -- MySQL format: mysql://[user[:password]@]host[:port]/database
-  -- Try with password first
-  local user, password, host, port, database = url:match("^mysql://([^:@]+):([^@]+)@([^:/]+):?([^/]*)/(.+)$")
-
-  -- If no match, try without password
-  if not user then
-    user, host, port, database = url:match("^mysql://([^@]+)@([^:/]+):?([^/]*)/(.+)$")
-    password = nil
-  end
-
-  if not user or not host or not database then
-    return nil, "Invalid MySQL URL format"
-  end
-
-  return {
-    type = "mysql",
-    host = host,
-    port = port ~= "" and tonumber(port) or 3306,
-    database = database,
-    user = user,
-    password = password,
-  }, nil
+  return parse_network_url(url, 'mysql', 'MySQL')
 end
 
 ---Parse PostgreSQL URL
----@param url string PostgreSQL URL (e.g., "postgresql://user:password@host:port/database" or "postgresql://user@host:port/database")
----@return table? connection Parsed connection or nil
----@return string? error Error message if failed
+---@param url string e.g. "postgresql://user:password@host:5432/database?sslmode=require"
+---@return table? connection
+---@return string? error
 local function parse_postgres_url(url)
-  -- PostgreSQL format: postgresql://[user[:password]@]host[:port]/database or postgres://...
-  -- Try with password first
-  local protocol, user, password, host, port, database = url:match("^(postgres[ql]*)://([^:@]+):([^@]+)@([^:/]+):?([^/]*)/(.+)$")
-
-  -- If no match, try without password
-  if not user then
-    protocol, user, host, port, database = url:match("^(postgres[ql]*)://([^@]+)@([^:/]+):?([^/]*)/(.+)$")
-    password = nil
-  end
-
-  if not user or not host or not database then
-    return nil, "Invalid PostgreSQL URL format"
-  end
-
-  return {
-    type = "postgres",
-    host = host,
-    port = port ~= "" and tonumber(port) or 5432,
-    database = database,
-    user = user,
-    password = password,
-  }, nil
+  return parse_network_url(url, 'postgres', 'PostgreSQL')
 end
 
 ---Parse database connection URL

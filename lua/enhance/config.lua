@@ -57,6 +57,7 @@ function M.defaults()
     -- Temporary query files (New Query, auto-saved on quit) not modified for this many days and not open in a
     -- buffer are deleted when the workspace starts; saved queries are never touched. false = keep them all.
     tmp_retention_days = 14,
+    completion = "bod", -- "bod": enhance.bod ([EB], from the catalog via the helper); "dadbod": vim-dadbod-completion; false: none
     cancel_grace_seconds = 5, -- a cancelled query's helper gets this long to stop it on the server before it's killed
     -- Replace any Enhance* highlight group, e.g. { EnhanceNull = { fg = '#f9e2af' } }. The defaults borrow
     -- the colour scheme's colours and follow it when it changes (README: Highlight groups).
@@ -411,6 +412,10 @@ function M.validate_config(config)
   local prefix = config.keymaps.prefix
   if prefix ~= nil and prefix ~= false and type(prefix) ~= 'string' then
     return false, 'keymaps.prefix must be a string or false'
+  end
+  if config.completion ~= nil and config.completion ~= 'bod' and config.completion ~= 'dadbod'
+    and config.completion ~= false then
+    return false, 'completion must be "bod", "dadbod" or false'
   end
   local grace = config.cancel_grace_seconds
   if grace ~= nil and (type(grace) ~= 'number' or grace < 0 or grace > 60) then

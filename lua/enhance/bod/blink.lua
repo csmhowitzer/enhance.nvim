@@ -6,7 +6,7 @@ function M.new()
 end
 
 function M:enabled()
-  return require('enhance.bod').connection(vim.api.nvim_get_current_buf()) ~= nil
+  return vim.b.enhance_bod == true -- set by enhance.completion.setup (completion = "bod")
 end
 
 function M:get_trigger_characters()

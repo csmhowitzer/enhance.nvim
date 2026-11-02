@@ -99,7 +99,7 @@ function M.execute(query, opts)
 end
 
 ---Make any SQL buffer connection-aware without adding it to the explorer:
----enables table/column completion (vim-dadbod-completion) for that connection.
+---enables table/column completion (enhance.bod, or vim-dadbod-completion with completion = "dadbod").
 ---Running queries stays up to the caller (see `execute`).
 ---@param bufnr integer
 ---@param connection string|ConnectionConfig
@@ -121,10 +121,8 @@ function M.detach(bufnr)
   if not vim.api.nvim_buf_is_valid(bufnr) then return end
   if vim.b[bufnr].enhance_attached then
     vim.b[bufnr].enhance_attached = nil
+    require('enhance.completion').clear(bufnr)
     vim.b[bufnr].db = nil
-    if vim.bo[bufnr].omnifunc == 'vim_dadbod_completion#omni' then
-      vim.bo[bufnr].omnifunc = ''
-    end
   end
 end
 

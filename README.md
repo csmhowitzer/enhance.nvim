@@ -24,7 +24,7 @@ A pure Lua database interface for Neovim with intelligent result formatting and 
 
 - **Required**: Neovim 0.10+ (for floating window features)
 - **Required**: [vim-dadbod](https://github.com/kristijanhusak/vim-dadbod) for the behind the scenes database CLI tool execution support
-- **Recommended**: [vim-dadbod-completion](https://github.com/kristijanhusak/vim-dadbod-completion) for database-specific text object completions
+- **Optional**: [vim-dadbod-completion](https://github.com/kristijanhusak/vim-dadbod-completion), only with `completion = "dadbod"` (Enhance completes SQL itself by default)
 
 ### CLI Tools
 
@@ -113,7 +113,7 @@ return {
     "csmhowitzer/enhance.nvim",
     dependencies = {
       "kristijanhusak/vim-dadbod", -- required
-      "kristijanhusak/vim-dadbod-completion", -- optional
+      "kristijanhusak/vim-dadbod-completion", -- optional: only for completion = "dadbod"
     },
     config = function()
       require("enhance").setup({
@@ -190,6 +190,7 @@ require("enhance").setup({
 | `keymaps.save_query` | string | `:w` | Keymap to save query |
 | `syntax.tsql` | boolean | `true` | T-SQL colours for SQL Server query buffers and buffers attached through the API (DB pads), instead of treesitter's `sql` parser, which can't parse T-SQL |
 | `tmp_retention_days` | number \| false | `14` | Temporary query files (New Query, auto-saved on quit) untouched for this many days and not open are deleted when the workspace starts; saved queries are never touched. `false` keeps them all |
+| `completion` | `"bod"` \| `"dadbod"` \| false | `"bod"` | SQL completion in query buffers and attached buffers: enhance.bod (`[EB]`, see SQL completion), vim-dadbod-completion, or none |
 | `cancel_grace_seconds` | number | `5` | When you cancel a query (or it times out), the helper is asked to stop it on the server and gets this long to do so before it's killed. A killed helper only drops the connection, so a statement that returns nothing (a long `UPDATE`) may still finish; you're warned when that happens. `0` kills straight away |
 | `highlights` | table | `{}` | Replace any `Enhance*` highlight group (see Highlight groups) |
 | `syntax.all_sql_files` | boolean | `false` | Also use the T-SQL colours for every other `.sql` file, except buffers tied to another engine |
@@ -407,23 +408,29 @@ require('enhance').setup({ ui = { dashboard = { card_border = 'MyDashboardBorder
 vim.api.nvim_set_hl(0, 'MyDashboardBorder', { fg = '#cba6f7' })
 ```
 
-### SQL completion
+### SQL completion (enhance.bod)
 
-When an Enhance query buffer is connected to SQL Server, it supplies the active
-database to `vim-dadbod-completion`. With `blink.cmp` configured to use the
-`vim_dadbod_completion.blink` provider for SQL buffers, typing suggests tables,
-columns (including aliases), and SQL keywords. The connection stays local to
-each query buffer, so switching queries uses the right database. You can also
-request Dadbod's built-in completion with `Ctrl-x Ctrl-o` in insert mode.
+Query buffers and attached buffers (DB pads) complete from the connected database's catalog. Suggestions are
+labelled `[EB]` and fit where the cursor is:
 
-For `blink.cmp`, add the SQL source to your configuration:
+| Where | Suggested first |
+|---|---|
+| after `FROM`, `JOIN`, `UPDATE`, `INTO` | tables and views (outside the default schema as `schema.table`) |
+| after `EXEC`, `CALL` | stored procedures |
+| `SELECT`, `WHERE`, `ON`, `GROUP BY`, `SET` … | the columns of this statement's tables, with type, nullability and keys (`int · not null · FK → dbo.Customers.Id`), then its aliases |
+| after `alias.`, `table.`, `schema.` | only that table's columns or that schema's tables |
 
-```lua
-sources = {
-  per_filetype = { sql = { inherit_defaults = true, 'dadbod' } },
-  providers = { dadbod = { name = 'Dadbod', module = 'vim_dadbod_completion.blink' } },
-}
-```
+SQL keywords come after everything from the database, never after a dot. Names that need it are quoted
+(`[Order]`, `"user"`, `` `order` ``). Works for SQL Server, MySQL and PostgreSQL; the statement is read
+between `;` / `GO`, ignoring comments and strings.
+
+The catalog (tables, columns, keys, routines) is fetched once per connection in the background through the
+helper, so the password is never put in a buffer variable or on a command line. With
+[blink.cmp](https://github.com/Saghen/blink.cmp) the `[EB]` source registers itself for SQL buffers; nothing
+to configure. Without blink, use `Ctrl-x Ctrl-o`.
+
+`completion = "dadbod"` goes back to vim-dadbod-completion (SQL Server only; it needs the password in `b:db`
+and passes it to `sqlcmd -P`). `completion = false` turns completion off.
 
 ### Keymaps
 
@@ -641,7 +648,7 @@ change. `api.version` is bumped only for breaking changes.
 | `get_connection(name)` | A connection by name, or `nil` |
 | `pick_connection(on_choice, opts?)` | Ask for a connection with `vim.ui.select` (`nil` when cancelled) |
 | `execute(query, { connection, bufnr?, title? })` | Run a query (connection name or table) and show results in the results window; returns `ok, err`. A run from a buffer that isn't an enhance query buffer (e.g. a scratch pad) is also copied into a temp query buffer named `title` (default: from the buffer's file name), which shows with its results under the connection's Buffers; that source's later runs update the same buffer |
-| `attach(bufnr, connection)` | Make any SQL buffer connection-aware without adding it to the explorer: SQL Server table/column completion via vim-dadbod-completion |
+| `attach(bufnr, connection)` | Make any SQL buffer connection-aware without adding it to the explorer: table/column completion (enhance.bod, or vim-dadbod-completion with `completion = "dadbod"`) |
 | `detach(bufnr)` / `attached(bufnr)` | Undo `attach` / the attached connection name |
 
 When results are displayed, enhance fires `User EnhanceQueryDone` with

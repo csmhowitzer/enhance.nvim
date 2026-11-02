@@ -203,6 +203,13 @@ function M.refresh(connection)
   end)
 end
 
+---Whether enhance.catalog can read this connection's database (SQL Server, MySQL, PostgreSQL)
+---@param connection table
+---@return boolean
+function M.supports(connection)
+  return engine(connection) ~= nil
+end
+
 ---The connection's catalog: fetched on first use (nil until the first fetch is done; never blocks)
 ---@param connection table?
 ---@return EnhanceCatalog?

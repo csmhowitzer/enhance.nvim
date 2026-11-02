@@ -39,7 +39,10 @@ describe('scratch-manager contract', function()
     assert.equals(pad_conn, list[1])
     assert.is_true(api.attach(pad, list[1])) -- providers/enhance.lua: api.attach(bufnr, connection)
     assert.equals('Dev SQL', api.attached(pad))
-    assert.truthy(vim.b[pad].db, 'attach sets b:db for vim-dadbod-completion (pad completion)')
+    -- pads get completion after attach: enhance.bod by default (no password in b:db; the pad's dadbod
+    -- warm-up, which needs b:db, then simply skips itself), vim-dadbod-completion with completion = "dadbod"
+    assert.is_true(vim.b[pad].enhance_bod or vim.b[pad].db ~= nil, 'attach gives the pad completion')
+    assert.is_nil(vim.b[pad].db, 'no password in a buffer variable')
 
     local ok, err = api.execute('SELECT 1', { connection = list[1], bufnr = pad })
     assert.is_true(ok, err)

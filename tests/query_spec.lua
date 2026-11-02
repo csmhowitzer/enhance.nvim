@@ -24,10 +24,8 @@ describe("enhance.query", function()
 
       query._setup_keymaps(buf)
 
-      assert.equals(
-        'sqlserver://localhost/example_sqlserver;user=reader;password=test;TrustServerCertificate=true',
-        vim.b[buf].db
-      )
+      assert.is_true(vim.b[buf].enhance_bod)
+      assert.is_nil(vim.b[buf].db, 'no password in a buffer variable')
       vim.api.nvim_buf_delete(buf, { force = true })
     end)
 

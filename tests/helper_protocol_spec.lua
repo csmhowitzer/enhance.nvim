@@ -14,7 +14,7 @@ describe('SQL Server helper protocol', function()
     local code = vim.v.shell_error
     assert.equals(0, code, output)
     local report = vim.json.decode(output:match('(\n?%[.*%])%s*$'))
-    assert.equals(14, #report)
+    assert.equals(15, #report)
     for _, test in ipairs(report) do assert.is_true(test.ok, test.name .. ': ' .. test.error) end
   end)
 

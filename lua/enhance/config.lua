@@ -358,34 +358,39 @@ function M.load_connections(filepath)
     return {}, "Invalid connections file format: expected JSON array"
   end
 
-  -- Parse each connection URL
-  local connections = {}
+  -- Parse each connection URL; a bad entry is skipped (and reported), the others still load
+  local connections, skipped = {}, {}
   for i, entry in ipairs(data) do
-    if not entry.name or not entry.url then
-      return {}, string.format("Connection #%d: missing 'name' or 'url' field", i)
+    local problem
+    if type(entry) ~= 'table' or not entry.name or not entry.url then
+      problem = string.format("Connection #%d: missing 'name' or 'url' field", i)
+    else
+      local conn, err = parse_connection_url(entry.url)
+      if err then
+        problem = string.format("Connection #%d (%s): %s", i, entry.name, err)
+      else
+        conn.name = entry.name
+        local valid, validate_err = M.validate_connection(conn)
+        local safe, name_err = M.validate_storage_name(conn.name)
+        if not valid then
+          problem = string.format("Connection #%d (%s): %s", i, entry.name, validate_err)
+        elseif not safe then
+          problem = string.format("Connection #%d: %s", i, name_err)
+        else
+          -- two names sharing one storage folder ("Example DB", "Example_DB"): the later one is skipped
+          local with = vim.list_extend(vim.list_slice(connections), { conn })
+          local distinct, dup_err = M.validate_storage_names(with)
+          if not distinct then
+            problem = string.format("Connection #%d (%s): %s", i, entry.name, dup_err)
+          else
+            table.insert(connections, conn)
+          end
+        end
+      end
     end
-
-    -- Parse the URL
-    local conn, err = parse_connection_url(entry.url)
-    if err then
-      return {}, string.format("Connection #%d (%s): %s", i, entry.name, err)
-    end
-
-    -- Add the name
-    conn.name = entry.name
-
-    -- Validate the parsed connection
-    local valid, validate_err = M.validate_connection(conn)
-    if not valid then
-      return {}, string.format("Connection #%d (%s): %s", i, entry.name, validate_err)
-    end
-
-    table.insert(connections, conn)
+    if problem then skipped[#skipped + 1] = problem end
   end
-
-  local valid_names, names_err = M.validate_storage_names(connections)
-  if not valid_names then return {}, names_err end
-  return connections, nil
+  return connections, nil, #skipped > 0 and skipped or nil
 end
 
 ---Validate full configuration

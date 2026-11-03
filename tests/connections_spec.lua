@@ -170,3 +170,28 @@ describe('buffer connections', function()
     vim.api.nvim_buf_delete(buf, { force = true })
   end)
 end)
+
+describe('connections file with a bad entry', function()
+  it('loads the good connections and reports the bad ones once', function()
+    local path = vim.fn.tempname() .. '.json'
+    vim.fn.writefile({ vim.json.encode({
+      { name = 'Good', url = 'sqlite:/tmp/good.db' },
+      { name = 'No url' },
+      { name = 'Bad port', url = 'mysql://u@h:99999/db' },
+      { name = 'Also good', url = 'postgresql://u:pw@h/app' },
+    }) }, path)
+    vim.uv.fs_chmod(path, tonumber('600', 8)) -- (a readable file gets its own warning)
+    local saved, notes = vim.notify, {}
+    vim.notify = function(msg, level) notes[#notes + 1] = { msg, level } end
+    local connections = require('enhance.connections')
+    connections.setup(path)
+    vim.notify = saved
+    vim.fn.delete(path)
+    local names = vim.tbl_map(function(c) return c.name end, connections.get_connections())
+    assert.same({ 'Good', 'Also good' }, names)
+    assert.equals(1, #notes)
+    assert.matches("Connection #2: missing 'name' or 'url'", notes[1][1], 1, true)
+    assert.matches('Connection #3 (Bad port)', notes[1][1], 1, true)
+    assert.is_nil(notes[1][1]:find('pw', 1, true), 'URLs (passwords) never appear in the message')
+  end)
+end)

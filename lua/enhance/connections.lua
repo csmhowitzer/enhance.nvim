@@ -38,7 +38,11 @@ function M.setup(connections_file_or_array)
 
   -- Load connections from file
   local config = require("enhance.config")
-  local loaded_connections, err = config.load_connections(connections_file_or_array)
+  local loaded_connections, err, skipped = config.load_connections(connections_file_or_array)
+  if skipped then
+    vim.notify("Enhance: skipped connections in " .. connections_file_or_array .. ":\n  "
+      .. table.concat(skipped, "\n  "), vim.log.levels.WARN)
+  end
 
   if err then
     vim.notify("Failed to load connections: " .. err, vim.log.levels.ERROR)

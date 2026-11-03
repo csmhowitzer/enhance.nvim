@@ -119,8 +119,11 @@ describe('enhance persistence safety', function()
       { name = 'Example DB', url = 'sqlite:/example.db' },
       { name = 'Example_DB', url = 'sqlite:/another.db' },
     }) }, path)
-    local result, err = require('enhance.config').load_connections(path)
-    assert.same({}, result)
-    assert.matches('duplicate connection name', err)
+    -- the first keeps the storage folder; the second is skipped and reported
+    local result, err, skipped = require('enhance.config').load_connections(path)
+    assert.is_nil(err)
+    assert.equals(1, #result)
+    assert.equals('Example DB', result[1].name)
+    assert.matches('duplicate connection name', skipped[1])
   end)
 end)

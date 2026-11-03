@@ -323,7 +323,7 @@ enhance.nvim uses a standard database URL connection string and a name property 
 | `:EnhanceCancel` | Cancel the running query (from the query buffer or its results) |
 | `:EnhanceRefresh` | Refresh explorer (clear cache and redraw) |
 | `:EnhanceDeleteFile [filename]` | Delete file (current buffer or specified) |
-| `:EnhanceToggle` | Toggle plugin enabled/disabled |
+| `:EnhanceToggle` | Start the workspace, or stop it if it's running |
 
 ### Workflow
 

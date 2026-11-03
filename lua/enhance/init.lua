@@ -55,7 +55,7 @@ function M.setup(opts)
   -- Create user commands
   vim.api.nvim_create_user_command("EnhanceToggle", function()
     M.toggle()
-  end, { desc = "Toggle enhance.nvim" })
+  end, { desc = "Start or stop the enhance workspace" })
 
   vim.api.nvim_create_user_command("EnhanceStart", function()
     require("enhance.explorer").start()
@@ -169,10 +169,11 @@ function M.setup_keymaps()
 end
 
 ---Toggle plugin enabled state
+---Start the workspace, or stop it if it's running (:EnhanceToggle). It used to flip `enabled`, which only
+---matters at setup, so it did nothing.
 function M.toggle()
-  M.config.enabled = not M.config.enabled
-  local status = M.config.enabled and "enabled" or "disabled"
-  vim.notify("enhance.nvim " .. status, vim.log.levels.INFO)
+  local explorer = require("enhance.explorer")
+  if explorer.is_initialized() then explorer.stop() else explorer.start() end
 end
 
 ---Get current configuration

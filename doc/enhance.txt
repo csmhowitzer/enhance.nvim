@@ -236,8 +236,8 @@ Configuration options:
     Otherwise, deletes the file in the current buffer.
 
 :EnhanceToggle                                           *:EnhanceToggle*
-    Toggle plugin enabled/disabled.
-    Disables/enables all enhance.nvim functionality.
+    Start the workspace, or stop it if it's running (like :EnhanceStart and
+    :EnhanceStop).
 
 ==============================================================================
 5. FUNCTIONS                                            *enhance-functions*

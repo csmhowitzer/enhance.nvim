@@ -116,36 +116,22 @@ describe("enhance.init", function()
   end)
   
   describe("toggle", function()
-    it("should toggle enabled state from true to false", function()
+    it("starts the workspace, or stops it when it's running", function()
       enhance.setup({ enabled = true })
-      assert.is_true(enhance.get_config().enabled)
-      
+      local explorer = require("enhance.explorer")
+      local saved = { explorer.is_initialized, explorer.start, explorer.stop }
+      local running, calls = false, {}
+      explorer.is_initialized = function() return running end
+      explorer.start = function() calls[#calls + 1] = "start"; running = true end
+      explorer.stop = function() calls[#calls + 1] = "stop"; running = false end
       enhance.toggle()
-      assert.is_false(enhance.get_config().enabled)
-    end)
-    
-    it("should toggle enabled state from false to true", function()
-      enhance.setup({ enabled = false })
-      assert.is_false(enhance.get_config().enabled)
-      
       enhance.toggle()
-      assert.is_true(enhance.get_config().enabled)
-    end)
-    
-    it("should toggle multiple times", function()
-      enhance.setup({ enabled = true })
-      
-      enhance.toggle()
-      assert.is_false(enhance.get_config().enabled)
-      
-      enhance.toggle()
-      assert.is_true(enhance.get_config().enabled)
-      
-      enhance.toggle()
-      assert.is_false(enhance.get_config().enabled)
+      explorer.is_initialized, explorer.start, explorer.stop = saved[1], saved[2], saved[3]
+      assert.same({ "start", "stop" }, calls)
+      assert.is_true(enhance.get_config().enabled, "enabled is a setup option, left alone")
     end)
   end)
-  
+
   describe("get_config", function()
     it("should return current config", function()
       enhance.setup({

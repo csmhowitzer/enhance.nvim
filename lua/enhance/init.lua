@@ -49,7 +49,9 @@ function M.setup(opts)
   })
 
   -- Initialize modules - load connections from file
-  require("enhance.connections").setup(M.config.connections_file)
+  -- an inline `connections` list wins over connections_file
+  local inline = M.config.connections
+  require("enhance.connections").setup(type(inline) == "table" and #inline > 0 and inline or M.config.connections_file)
   require("enhance.syntax").setup()
 
   -- Create user commands

@@ -115,6 +115,15 @@ describe("enhance.init", function()
     end)
   end)
   
+  describe("connections option", function()
+    it("an inline connections list is used (over connections_file)", function()
+      enhance.setup({ enabled = true, connections = { { name = "Inline", type = "sqlite", path = ":memory:" } },
+        connections_file = "/nonexistent/connections.json" })
+      local names = vim.tbl_map(function(c) return c.name end, require("enhance.connections").get_connections())
+      assert.same({ "Inline" }, names)
+    end)
+  end)
+
   describe("toggle", function()
     it("starts the workspace, or stops it when it's running", function()
       enhance.setup({ enabled = true })

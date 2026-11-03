@@ -36,7 +36,7 @@ local M = {}
 function M.defaults()
   return {
     enabled = true,
-    connections = {},  -- For backward compatibility with tests
+    connections = {},  -- connections listed inline; when non-empty, used instead of connections_file
     connections_file = vim.fn.expand("~/.local/share/enhance/connections.json"),
     format_results = true,  -- Enable consistent result formatting (parser + formatter)
     keymaps = {

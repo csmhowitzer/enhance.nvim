@@ -10,22 +10,13 @@ describe("enhance.connections", function()
   end)
   
   describe("setup", function()
-    it("should add default SQLite connection when no connections provided", function()
+    it("has no connections when none are configured (no made-up default)", function()
       connections.setup({})
-      local conns = connections.get_connections()
-      assert.equals(1, #conns)
-      assert.equals("Test SQLite", conns[1].name)
-      assert.equals("sqlite", conns[1].type)
-      assert.is_not_nil(conns[1].path)
-    end)
-    
-    it("should add default SQLite connection when nil provided", function()
+      assert.equals(0, #connections.get_connections())
       connections.setup(nil)
-      local conns = connections.get_connections()
-      assert.equals(1, #conns)
-      assert.equals("Test SQLite", conns[1].name)
+      assert.equals(0, #connections.get_connections())
     end)
-    
+
     it("should use provided connections", function()
       local test_conns = {
         {

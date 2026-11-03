@@ -18,15 +18,9 @@ end
 ---Setup connections from JSON file or array (for testing)
 ---@param connections_file_or_array string|table[]|nil Path to connections JSON file or array of connections
 function M.setup(connections_file_or_array)
-  -- Handle nil or empty table - add default connection
+  -- Nothing configured: no connections (no made-up default one)
   if connections_file_or_array == nil or (type(connections_file_or_array) == "table" and #connections_file_or_array == 0) then
-    connections = {
-      {
-        name = "Test SQLite",
-        type = "sqlite",
-        path = vim.fn.expand("~/.local/share/enhance/test.db"),
-      }
-    }
+    connections = {}
     return
   end
 

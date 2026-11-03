@@ -184,6 +184,7 @@ require("enhance").setup({
 |--------|------|---------|-------------|
 | `enabled` | boolean | `true` | Enable/disable the plugin |
 | `connections_file` | string | `~/.local/share/enhance/connections.json` | Path to connections JSON file |
+| `connections` | table[] | `{}` | Connections listed inline (`{ { name = "Local", type = "sqlite", path = "~/app.db" } }`); when set, used instead of `connections_file` |
 | `keymaps.execute_query` | string | `<F5>` | Keymap to execute query |
 | `keymaps.save_query` | string | `:w` | Keymap to save query |
 | `syntax.tsql` | boolean | `true` | T-SQL colours for SQL Server query buffers and buffers attached through the API (DB pads), instead of treesitter's `sql` parser, which can't parse T-SQL |

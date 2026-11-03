@@ -47,6 +47,18 @@ describe('helper release installation', function()
     assert.are.same({ 'https://github.com/csmhowitzer/enhance.nvim/releases/download/helper-v1.0.0/enhance-helper-osx-arm64' }, downloads)
   end)
 
+  it('takes over a lock left by a crashed install, but not a live one', function()
+    local held, unlocked = true, 0
+    ops.lock = function() if held then return false end held = true; return true end
+    ops.unlock = function() held = false; unlocked = unlocked + 1 end
+    ops.stale = function() return false end
+    local _, err = installer._install(manifest, ops)
+    assert.matches('already running', err)
+    ops.stale = function() return true end
+    assert.is_not_nil(installer._install(manifest, ops))
+    assert.equals(2, unlocked, 'the stale lock removed, then its own released')
+  end)
+
   it('reuses a verified cache without network access', function()
     local path = assert(installer._install(manifest, ops))
     downloads = {}

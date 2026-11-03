@@ -93,6 +93,10 @@ local function defaults()
     mkdir = function(path) vim.fn.mkdir(path, 'p', 448) end,
     lock = function(path) return uv.fs_mkdir(path, 448) ~= nil end,
     unlock = function(path) uv.fs_rmdir(path) end,
+    stale = function(path)
+      local stat = uv.fs_stat(path)
+      return stat ~= nil and os.time() - stat.mtime.sec > 600 -- downloads stop after 150 s
+    end,
     remove = function(path) uv.fs_unlink(path) end,
     chmod = function(path)
       if uname.sysname ~= 'Windows_NT' then assert(uv.fs_chmod(path, 448)) end
@@ -145,7 +149,12 @@ local function install(manifest, ops)
   if ops.exists(target) and ops.digest(target) == artifact.sha256 then return target end
   ops.mkdir(directory)
   local lock = target .. '.lock'
-  if not ops.lock(lock) then return nil, 'Helper installation is already running: ' .. lock end
+  if not ops.lock(lock) then
+    -- a lock left by a crashed install (older than any download can take) would block every later one
+    if not (ops.stale and ops.stale(lock) and (ops.unlock(lock) or true) and ops.lock(lock)) then
+      return nil, 'Helper installation is already running: ' .. lock
+    end
+  end
   local temporary = target .. '.download-' .. ops.nonce
   local ok, result = pcall(function()
     -- Recheck after obtaining ownership; never execute the staging download.

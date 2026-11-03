@@ -648,12 +648,15 @@ change. `api.version` is bumped only for breaking changes.
 | `connections()` | All configured connections |
 | `get_connection(name)` | A connection by name, or `nil` |
 | `pick_connection(on_choice, opts?)` | Ask for a connection with `vim.ui.select` (`nil` when cancelled) |
-| `execute(query, { connection, bufnr?, title? })` | Run a query (connection name or table) and show results in the results window; returns `ok, err`. A run from a buffer that isn't an enhance query buffer (e.g. a scratch pad) is also copied into a temp query buffer named `title` (default: from the buffer's file name), which shows with its results under the connection's Buffers; that source's later runs update the same buffer |
+| `execute(query, { connection, bufnr?, title? })` | Run a query (connection name or table) and show results in the results window; returns `ok, err` (`false, reason` when it can't start, e.g. a missing SQLite file; `EnhanceQueryDone` still fires). A run from a buffer that isn't an enhance query buffer (e.g. a scratch pad) is also copied into a temp query buffer named `title` (default: from the buffer's file name), which shows with its results under the connection's Buffers; that source's later runs update the same buffer |
 | `attach(bufnr, connection)` | Make any SQL buffer connection-aware without adding it to the explorer: table/column completion (enhance.bod, or vim-dadbod-completion with `completion = "dadbod"`) |
 | `detach(bufnr)` / `attached(bufnr)` | Undo `attach` / the attached connection name |
 
-When results are displayed, enhance fires `User EnhanceQueryDone` with
-`data = { bufnr, result_bufnr, connection, row_count, execution_time, is_error }`:
+Every run ends with exactly one `User EnhanceQueryDone`, however it ends, with
+`data = { bufnr, result_bufnr, connection, row_count, execution_time, is_error, status, message }`.
+`status` is `"ok"` or `"error"` (results or an error shown), `"cancelled"`, `"superseded"` (another run from the
+same buffer replaced it), or `"closed"` (its buffer was closed while it ran); `is_error` is true for all but
+`"ok"`. Runs without a buffer each have their own slot, so two of them don't stop each other.
 
 ```lua
 vim.api.nvim_create_autocmd("User", {

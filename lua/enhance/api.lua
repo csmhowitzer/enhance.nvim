@@ -94,7 +94,9 @@ function M.execute(query, opts)
   local connection, err = resolve(opts.connection)
   if not connection then return false, err end
   copy_run(connection, opts.bufnr, query, opts.title)
-  require('enhance.executor').execute(connection, query, opts.bufnr)
+  -- false, reason when the run can't start (EnhanceQueryDone still fires, with status = "error")
+  local started, err = require('enhance.executor').execute(connection, query, opts.bufnr)
+  if started == false then return false, err end
   return true
 end
 

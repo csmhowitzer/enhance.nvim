@@ -571,18 +571,15 @@ function M.display(lines, connection, query_bufnr, metadata)
     end)
   end
 
-  -- Public completion event for integrations (see README: User EnhanceQueryDone)
-  pcall(vim.api.nvim_exec_autocmds, 'User', {
-    pattern = 'EnhanceQueryDone',
-    modeline = false,
-    data = {
-      bufnr = query_bufnr,
-      result_bufnr = buf,
-      connection = connection and connection.name,
-      row_count = metadata and metadata.row_count,
-      execution_time = metadata and metadata.execution_time,
-      is_error = metadata and metadata.is_error or false,
-    },
+  -- Public completion event for integrations (see README: User EnhanceQueryDone), once per run
+  require('enhance.runs').finish(require('enhance.runs').for_display(query_bufnr, metadata), {
+    bufnr = query_bufnr,
+    result_bufnr = buf,
+    connection = connection and connection.name,
+    row_count = metadata and metadata.row_count,
+    execution_time = metadata and metadata.execution_time,
+    is_error = metadata and metadata.is_error or false,
+    status = metadata and metadata.status or nil,
   })
 
   -- Refresh explorer to show updated results timestamp

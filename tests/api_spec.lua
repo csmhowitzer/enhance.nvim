@@ -130,7 +130,7 @@ describe('enhance.api', function()
     assert.is_true(ok, err)
     assert.same({
       bufnr = query, result_bufnr = buf, connection = 'Local SQLite',
-      row_count = 1, execution_time = 12.5, is_error = false,
+      row_count = 1, execution_time = 12.5, is_error = false, status = 'ok',
     }, seen)
   end)
 end)

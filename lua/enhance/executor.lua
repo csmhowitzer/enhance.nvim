@@ -147,13 +147,26 @@ M._new_probe_runner = function() return require('enhance.helper_runner').new() e
 M.last_run = {}
 
 ---@param opts { max_rows: integer|false? }? max_rows overrides the max_rows option (false: every row)
+---@return boolean started false when the run couldn't start (EnhanceQueryDone still fires, status "error")
+---@return string? err Why
 function M.execute(connection, query, query_bufnr, opts)
   local db_type = connection.type:lower():gsub("[%s%-_]", "")
+  local runs = require('enhance.runs')
+  local run = runs.start(connection, query_bufnr)
+  opts = vim.tbl_extend('force', opts or {}, { run = run })
+  if query_bufnr and not vim.api.nvim_buf_is_valid(query_bufnr) then
+    runs.finish(run, { status = 'closed' })
+    return false, 'The query buffer is gone'
+  end
   if query_bufnr then M.last_run[query_bufnr] = { connection = connection, query = query } end
   require("enhance.progress").start(query_bufnr, connection.name) -- "Running on … 1.2s" until results show
 
   if db_type == "sqlite" then
-    M.execute_sqlite(connection, query, query_bufnr)
+    local started, err = M.execute_sqlite(connection, query, query_bufnr, opts)
+    if started == false then
+      require("enhance.progress").stop(query_bufnr)
+      return false, err
+    end
   elseif db_type == "sqlserver" or db_type == "mssql" then
     M.execute_sqlserver(connection, query, query_bufnr, opts)
   elseif db_type == "mysql" or db_type == "mariadb" then
@@ -161,8 +174,13 @@ function M.execute(connection, query, query_bufnr, opts)
   elseif db_type == "postgres" or db_type == "postgresql" then
     M.execute_postgres(connection, query, query_bufnr, opts)
   else
-    vim.notify("Database type '" .. connection.type .. "' not yet supported", vim.log.levels.ERROR)
+    local err = "Database type '" .. connection.type .. "' not yet supported"
+    vim.notify(err, vim.log.levels.ERROR)
+    require("enhance.progress").stop(query_bufnr)
+    runs.finish(run, { status = 'error', message = err })
+    return false, err
   end
+  return true
 end
 
 ---Execute a single SQLite statement and return parsed result (delegates to sqlite adapter)
@@ -369,9 +387,13 @@ vim.api.nvim_create_autocmd({ 'BufWipeout', 'VimLeavePre' }, {
 ---@param connection table SQLite connection
 ---@param query string SQL query
 ---@param query_bufnr number? Optional query buffer number
-function M.execute_sqlite(connection, query, query_bufnr)
-  if query_bufnr and not vim.api.nvim_buf_is_valid(query_bufnr) then return end
-  local key = query_bufnr or 0
+---@return boolean? started false when it couldn't start
+---@return string? err
+function M.execute_sqlite(connection, query, query_bufnr, opts)
+  if query_bufnr and not vim.api.nvim_buf_is_valid(query_bufnr) then return false, 'The query buffer is gone' end
+  local run = opts and opts.run
+  -- runs without a buffer each get their own slot (a second one no longer stops the first)
+  local key = query_bufnr or ('anon:' .. (run and run.id or tostring({})))
   cancel_sqlite(key)
   local state = {}
   sqlite_queries[key] = state
@@ -385,8 +407,10 @@ function M.execute_sqlite(connection, query, query_bufnr)
   -- Check if database exists
   if vim.fn.filereadable(db_path) ~= 1 then
     sqlite_queries[key] = nil
-    vim.notify("Database file not found: " .. db_path, vim.log.levels.ERROR)
-    return
+    local err = "Database file not found: " .. db_path
+    vim.notify(err, vim.log.levels.ERROR)
+    require('enhance.runs').finish(run, { status = 'error', message = err })
+    return false, err
   end
 
   -- Detect statements BEFORE execution (Phase 1)
@@ -617,7 +641,14 @@ vim.api.nvim_create_autocmd({ 'BufWipeout', 'VimLeavePre' }, {
 ---@param query_bufnr number?
 ---@return boolean
 function M.cancel_query(query_bufnr)
-  local state = sqlserver_queries[query_bufnr or 0]
+  if not query_bufnr then -- every run without a buffer
+    local any = false
+    for key, state in pairs(sqlserver_queries) do
+      if type(key) == 'string' and state.runner:cancel() then any = true end
+    end
+    return any
+  end
+  local state = sqlserver_queries[query_bufnr]
   if not (state and state.runner:cancel()) then return false end
   -- the helper stops the query on the server; the results window says how it went once it has
   require('enhance.progress').cancelling(query_bufnr)
@@ -628,16 +659,20 @@ M.cancel_sqlserver = M.cancel_query -- Compatibility alias for the shared query 
 ---Drop a query owner without cancelling (tests swap runners between cases)
 ---@param query_bufnr number?
 function M._forget_query(query_bufnr)
-  sqlserver_queries[query_bufnr or 0] = nil
+  if query_bufnr then sqlserver_queries[query_bufnr] = nil; return end
+  for key in pairs(sqlserver_queries) do
+    if type(key) == 'string' then sqlserver_queries[key] = nil end
+  end
 end
 
 ---Execute unchanged server SQL through the structured helper, never CLI text.
 ---@param connection table SQL Server connection
 ---@param query string SQL query
 ---@param query_bufnr number? Optional query buffer number
----@param opts { max_rows: integer|false? }?
+---@param opts { max_rows: integer|false?, run: EnhanceRun? }?
 local function execute_helper(connection, query, query_bufnr, opts)
   if query_bufnr and not vim.api.nvim_buf_is_valid(query_bufnr) then return end
+  local run = opts and opts.run
   -- max_rows: the option (default 10,000), or this run's override (R in results: false, every row)
   local cap = opts and opts.max_rows
   if cap == nil then
@@ -646,7 +681,8 @@ local function execute_helper(connection, query, query_bufnr, opts)
     cap = type(config) == 'table' and config.max_rows
     if cap == nil then cap = 10000 end
   end
-  local key = query_bufnr or 0
+  -- runs without a buffer each get their own slot (a second one no longer stops the first)
+  local key = query_bufnr or ('anon:' .. (run and run.id or tostring({})))
   local state = sqlserver_queries[key]
   if not state then
     state = { runner = require('enhance.helper_runner').new(), generation = 0 }
@@ -660,10 +696,12 @@ local function execute_helper(connection, query, query_bufnr, opts)
     local metadata = {
       db_type = connection.type, connection_name = connection.name,
       timestamp = os.date('%Y-%m-%d %H:%M:%S'), execution_time = 0, row_count = 0,
-      is_error = err ~= nil or not response.ok, transport = 'helper',
+      is_error = err ~= nil or not response.ok, transport = 'helper', run = run,
     }
+    if type(key) == 'string' then sqlserver_queries[key] = nil end -- an anonymous run's slot is done
     local lines
     local cancelled = err and err:find(' helper cancelled', 1, true)
+    if cancelled then metadata.status = 'cancelled' end
     if err then
       lines = { cancelled and 'Query Cancelled' or 'Query Execution Failed', err }
       -- Also replace parsed metadata in a reused results buffer on transport errors.

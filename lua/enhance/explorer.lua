@@ -555,6 +555,104 @@ local function catalog_lookup(cache, key, cmd, connection, db_type, parse, async
 	return {}
 end
 
+---Where the tree's lists come from: "catalog" (enhance.catalog through the helper; default) or "cli"
+---@return string
+local function explorer_source()
+	local ok, enhance = pcall(require, "enhance")
+	local config = ok and type(enhance.get_config) == "function" and enhance.get_config() or nil
+	return type(config) == "table" and config.explorer_source or "catalog"
+end
+
+local catalog_waiters = {} -- callbacks waiting for a connection's catalog
+local catalog_failures = {} -- connections whose catalog failure was already reported
+vim.api.nvim_create_autocmd("User", {
+	group = vim.api.nvim_create_augroup("EnhanceExplorerCatalog", { clear = true }),
+	pattern = "EnhanceCatalogReady",
+	callback = function(args)
+		-- a (re)loaded catalog replaces this connection's lists
+		local name = args.data and args.data.connection
+		if name then
+			table_cache["tables:" .. name] = nil
+			for _, kind in ipairs({ "views", "procedures", "functions" }) do object_cache[kind .. ":" .. name] = nil end
+		end
+		local waiting = catalog_waiters
+		catalog_waiters = {}
+		for _, callback in ipairs(waiting) do pcall(callback) end
+		schedule_refresh()
+	end,
+})
+
+---A tree list from enhance.catalog: nil when this connection's lists don't come from the catalog (SQLite, or
+---explorer_source = "cli"); {} while it loads (the tree redraws when it's ready)
+---@param connection table
+---@param kind "tables"|"views"|"procedures"|"functions"
+---@param on_complete function?
+---@return string[]?
+local function from_catalog(connection, kind, on_complete)
+	local catalog = require("enhance.catalog")
+	if explorer_source() ~= "catalog" or not catalog.supports(connection) then return nil end
+	local cat = catalog.get(connection)
+	if not cat then
+		local err = catalog.error(connection)
+		if err then
+			if not catalog_failures[connection.name] then
+				catalog_failures[connection.name] = true
+				vim.notify("Enhance: couldn't load " .. connection.name .. "'s tables: " .. err, vim.log.levels.WARN)
+			end
+		elseif on_complete then
+			table.insert(catalog_waiters, on_complete)
+		end
+		return {}
+	end
+	catalog_failures[connection.name] = nil
+	local db_type = connection.type:lower():gsub("[%s%-_]", "")
+	local identity = require("enhance.db.object_identity")
+	-- MySQL lists one database, so its names carry no schema (as SHOW TABLES did)
+	local function label(schema, name)
+		return identity.label((db_type ~= "mysql" and db_type ~= "mariadb") and schema or nil, name, db_type)
+	end
+	local out = {}
+	if kind == "tables" or kind == "views" then
+		local want = kind == "tables" and "table" or "view"
+		for _, t in ipairs(cat.tables) do
+			if t.kind == want then out[#out + 1] = label(t.schema, t.name) end
+		end
+	else
+		local want = kind == "procedures" and "procedure" or "function"
+		for _, r in ipairs(cat.routines) do
+			if r.kind == want then out[#out + 1] = label(r.schema, r.name) end
+		end
+	end
+	return out
+end
+
+---A small list straight from the helper (not cached in the catalog: SQL Server's global temp tables come and
+---go). Same contract as catalog_lookup: cached rows now, {} while it runs, then the tree redraws.
+---@param cache table
+---@param key string
+---@param connection table
+---@param query string One column of names
+---@return string[]
+local function helper_lookup(cache, key, connection, query)
+	if cache[key] then return cache[key] end
+	if catalog_jobs[key] then return {} end
+	local revision = catalog_revision
+	local runner = require("enhance.helper_runner").new()
+	catalog_jobs[key] = { kill = function() runner:cancel() end }
+	runner:run(connection, query, function(response)
+		if revision ~= catalog_revision then return end
+		catalog_jobs[key] = nil
+		local names = {}
+		local parsed = response and response.ok and response.parsed_result
+		for _, row in ipairs(parsed and parsed.rows or {}) do
+			if row[1] ~= vim.NIL then names[#names + 1] = row[1] end
+		end
+		cache[key] = names
+		schedule_refresh()
+	end)
+	return {}
+end
+
 ---Fetch table names from database
 ---@param connection table Database connection
 ---@param force_refresh boolean? Force refresh (skip cache)
@@ -568,6 +666,11 @@ local function fetch_tables(connection, force_refresh, async, on_complete)
 	end
 
 	local tables = {}
+	local listed = from_catalog(connection, "tables", on_complete)
+	if listed then
+		table_cache[cache_key] = #listed > 0 and listed or nil -- not cached while loading
+		return listed
+	end
 	local db_type = connection.type:lower():gsub("[%s%-_]", "")
 
 	if db_type == "sqlite" then
@@ -682,6 +785,11 @@ local function fetch_views(connection, force_refresh, async, on_complete)
 	end
 
 	local views = {}
+	local listed = from_catalog(connection, "views", on_complete)
+	if listed then
+		object_cache[cache_key] = #listed > 0 and listed or nil -- not cached while loading
+		return listed
+	end
 	local db_type = connection.type:lower():gsub("[%s%-_]", "")
 
 	if db_type == "sqlserver" or db_type == "mssql" then
@@ -730,6 +838,11 @@ local function fetch_procedures(connection, force_refresh, async)
 	end
 
 	local procs = {}
+	local listed = from_catalog(connection, "procedures")
+	if listed then
+		object_cache[cache_key] = #listed > 0 and listed or nil -- not cached while loading
+		return listed
+	end
 	local db_type = connection.type:lower():gsub("[%s%-_]", "")
 
 	if db_type == "sqlserver" or db_type == "mssql" then
@@ -781,6 +894,11 @@ local function fetch_functions(connection, force_refresh, async)
 	end
 
 	local funcs = {}
+	local listed = from_catalog(connection, "functions")
+	if listed then
+		object_cache[cache_key] = #listed > 0 and listed or nil -- not cached while loading
+		return listed
+	end
 	local db_type = connection.type:lower():gsub("[%s%-_]", "")
 
 	if db_type == "sqlserver" or db_type == "mssql" then
@@ -834,7 +952,10 @@ local function fetch_temp_tables(connection, force_refresh, async)
 	local temp_tables = {}
 	local db_type = connection.type:lower():gsub("[%s%-_]", "")
 
-	if db_type == "sqlserver" or db_type == "mssql" then
+	if (db_type == "sqlserver" or db_type == "mssql") and explorer_source() == "catalog" then
+		return helper_lookup(object_cache, cache_key, connection,
+			"SET NOCOUNT ON; SELECT name FROM tempdb.sys.tables WHERE name LIKE '##%' ORDER BY name;")
+	elseif db_type == "sqlserver" or db_type == "mssql" then
 		local cmd = {
 			"sqlcmd",
 			"-S", connection.server or connection.host,
@@ -4243,6 +4364,10 @@ end
 -- Expose for testing
 M._build_explorer_content = render -- as shown: framed, so line numbers match the buffer
 M._fetch_tables = fetch_tables
+M._fetch_views = fetch_views
+M._fetch_procedures = fetch_procedures
+M._fetch_functions = fetch_functions
+M._fetch_temp_tables = fetch_temp_tables
 M._execute_query_for_script = execute_query_for_script
 M._generate_metadata_query = generate_metadata_query
 M._generate_table_script = generate_table_script

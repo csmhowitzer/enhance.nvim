@@ -1,4 +1,5 @@
 describe('enhance landing page', function()
+  local original_get_config
   local explorer
   local original_test_connection, original_test_connection_async
   local original_system, original_cli_system, original_pin_list, original_pin_toggle
@@ -13,6 +14,7 @@ describe('enhance landing page', function()
     original_test_connection = require('enhance.executor').test_connection
     original_test_connection_async = require('enhance.executor').test_connection_async
     original_system = vim.fn.system
+    original_get_config = require('enhance').get_config
     original_cli_system = require('enhance.db.cli_credentials').system
     local pins = require('enhance.dashboard_pins')
     original_pin_list, original_pin_toggle = pins.list, pins.toggle
@@ -26,6 +28,7 @@ describe('enhance landing page', function()
   after_each(function()
     if original_setreg then vim.fn.setreg = original_setreg; original_setreg = nil end
     require('enhance.executor').test_connection = original_test_connection
+    require('enhance').get_config = original_get_config
     require('enhance.executor').test_connection_async = original_test_connection_async
     vim.fn.system = original_system
     require('enhance.db.cli_credentials').system = original_cli_system
@@ -639,6 +642,10 @@ describe('enhance landing page', function()
 
   it('offers a Dashboard action under every SQL Server table', function()
     local conn = { name = 'Table dashboard menu', type = 'sqlserver', server = 'local', database = 'demo' }
+    -- fakes the CLI listing: explorer_source = "cli"
+    require('enhance').get_config = function()
+      return vim.tbl_extend('force', original_get_config() or {}, { explorer_source = 'cli' })
+    end
     require('enhance.connections').setup({ conn })
     vim.fn.system = function() return 'Artists\nAlbums\n' end
     require('enhance.db.cli_credentials').system = function() return 'Artists\nAlbums\n', 0 end

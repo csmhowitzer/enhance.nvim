@@ -57,6 +57,7 @@ function M.defaults()
     -- Temporary query files (New Query, auto-saved on quit) not modified for this many days and not open in a
     -- buffer are deleted when the workspace starts; saved queries are never touched. false = keep them all.
     tmp_retention_days = 14,
+    explorer_source = "catalog", -- the explorer tree's lists: "catalog" (enhance.catalog via the helper, no CLI) or "cli" (sqlcmd/mysql/psql; for comparing, to be removed)
     completion = "bod", -- "bod": enhance.bod ([EB], from the catalog via the helper); "dadbod": vim-dadbod-completion; false: none
     cancel_grace_seconds = 5, -- a cancelled query's helper gets this long to stop it on the server before it's killed
     -- Replace any Enhance* highlight group, e.g. { EnhanceNull = { fg = '#f9e2af' } }. The defaults borrow
@@ -412,6 +413,9 @@ function M.validate_config(config)
   local prefix = config.keymaps.prefix
   if prefix ~= nil and prefix ~= false and type(prefix) ~= 'string' then
     return false, 'keymaps.prefix must be a string or false'
+  end
+  if config.explorer_source ~= nil and config.explorer_source ~= 'catalog' and config.explorer_source ~= 'cli' then
+    return false, 'explorer_source must be "catalog" or "cli"'
   end
   if config.completion ~= nil and config.completion ~= 'bod' and config.completion ~= 'dadbod'
     and config.completion ~= false then

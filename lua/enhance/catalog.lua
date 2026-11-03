@@ -193,7 +193,12 @@ function M.refresh(connection)
   runners[key] = runners[key] or M._new_runner()
   runners[key]:run(connection, QUERIES[db]:format(COLUMN_LIMIT), function(response, err)
     if err or not response or not response.ok then
-      if not (catalogs[key] and catalogs[key].state == 'ready') then catalogs[key] = { state = 'failed' } end
+      local first = response and response.errors and response.errors[1]
+      if not (catalogs[key] and catalogs[key].state == 'ready') then
+        catalogs[key] = { state = 'failed', error = err or (first and first.message) or 'catalog query failed' }
+      end
+      pcall(vim.api.nvim_exec_autocmds, 'User', { pattern = 'EnhanceCatalogReady', modeline = false,
+        data = { connection = connection.name, failed = true } })
       return
     end
     local parsed = response.parsed_result
@@ -236,6 +241,14 @@ function M.get(connection)
   if not catalogs[key] then M.refresh(connection) end
   local cat = catalogs[key]
   return cat and cat.state == 'ready' and cat or nil
+end
+
+---Why the connection's catalog couldn't be loaded (nil unless its last fetch failed)
+---@param connection table
+---@return string?
+function M.error(connection)
+  local cat = catalogs[key_of(connection)]
+  return cat and cat.state == 'failed' and cat.error or nil
 end
 
 ---Find a table by name, "schema.name", or with [brackets] / "quotes" / `backticks`

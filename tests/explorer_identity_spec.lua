@@ -1,4 +1,15 @@
 describe('explorer schema-qualified object identity', function()
+
+  -- these tests fake the CLI: they cover explorer_source = "cli" (enhance.catalog's path has its own spec)
+  local saved_config
+  before_each(function()
+    local enhance = require('enhance')
+    saved_config = enhance.get_config
+    enhance.get_config = function()
+      return vim.tbl_extend('force', saved_config() or {}, { explorer_source = 'cli' })
+    end
+  end)
+  after_each(function() require('enhance').get_config = saved_config end)
   local explorer, cli, original_system, queries
 
   before_each(function()

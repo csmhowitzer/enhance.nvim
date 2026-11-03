@@ -2497,6 +2497,10 @@ end
 ---@return string|table? Raw output in synchronous mode, or process handle in async mode
 local function execute_query_for_script(connection, query, callback)
 	local db_type = connection.type:lower():gsub("[%s%-_]", "")
+	local helper_rows = require("enhance.db.helper_rows")
+	if db_type ~= "sqlite" and require("enhance.catalog").supports(connection) and helper_rows.enabled() then
+		return helper_rows.text(connection, query, callback) -- through the helper: no sqlcmd/mysql/psql
+	end
 
 	-- Remove SQL comments (-- style) to avoid issues with command-line parsing
 	local clean_query = query:gsub("%-%-[^\n]*\n", "\n")

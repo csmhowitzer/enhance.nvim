@@ -14,6 +14,11 @@ local function table_id(name)
 end
 
 local function run(connection, query, callback, definition)
+  local helper_rows = require('enhance.db.helper_rows')
+  if helper_rows.enabled() then -- through the helper: no sqlcmd
+    helper_rows.lines(connection, query, callback)
+    return
+  end
   local adapter = require('enhance.db.sqlserver')
   local cmd = adapter.build_cmd(connection, { query = query, no_headers = true, metadata = not definition })
   table.insert(cmd, #cmd - 1, '-w')

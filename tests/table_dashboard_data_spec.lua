@@ -1,4 +1,15 @@
 describe('enhance SQL Server table dashboard catalog', function()
+
+  -- these tests fake sqlcmd: they cover explorer_source = "cli" (the helper path has its own spec)
+  local saved_config
+  before_each(function()
+    local enhance = require('enhance')
+    saved_config = enhance.get_config
+    enhance.get_config = function()
+      return vim.tbl_extend('force', saved_config() or {}, { explorer_source = 'cli' })
+    end
+  end)
+  after_each(function() require('enhance').get_config = saved_config end)
   local data = require('enhance.table_dashboard_data')
   local original_jobstart, original_readfile
   local conn = { type = 'sqlserver', server = 'local', database = 'demo' }

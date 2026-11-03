@@ -30,6 +30,13 @@ end
 ---@param connection table
 ---@param callback fun(rows: table[]?)
 local function fetch_rows(connection, query, callback, parse)
+  local helper_rows = require('enhance.db.helper_rows')
+  if helper_rows.enabled() then -- through the helper: no sqlcmd
+    helper_rows.lines(connection, query, function(lines)
+      callback(lines and (parse or M.parse_sqlserver_rows)(lines) or nil)
+    end)
+    return
+  end
   local adapter = require('enhance.db.sqlserver')
   local cmd = adapter.build_cmd(connection, {
     query = query, metadata = true, no_headers = true,

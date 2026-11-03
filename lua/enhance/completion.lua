@@ -36,7 +36,7 @@ function M.sqlserver_url(connection)
       params[#params + 1] = 'password=' .. encode(connection.password)
     end
   end
-  if connection.trust_server_certificate ~= false then
+  if connection.trust_server_certificate == true then -- one rule everywhere: check certificates unless told not to
     params[#params + 1] = 'TrustServerCertificate=true'
   end
   if #params > 0 then url = url .. ';' .. table.concat(params, ';') end

@@ -606,7 +606,7 @@ local function fetch_tables(connection, force_refresh, async, on_complete)
 		end
 
 		-- Trust server certificate (for self-signed certs)
-		if connection.trust_server_certificate ~= false then
+		if connection.trust_server_certificate == true then -- one rule everywhere: check certificates unless told not to
 			table.insert(cmd, "-C")
 		end
 
@@ -698,7 +698,7 @@ local function fetch_views(connection, force_refresh, async, on_complete)
 		else
 			table.insert(cmd, "-E")
 		end
-		if connection.trust_server_certificate ~= false then
+		if connection.trust_server_certificate == true then -- one rule everywhere: check certificates unless told not to
 			table.insert(cmd, "-C")
 		end
 		table.insert(cmd, "-Q")
@@ -746,7 +746,7 @@ local function fetch_procedures(connection, force_refresh, async)
 		else
 			table.insert(cmd, "-E")
 		end
-		if connection.trust_server_certificate ~= false then
+		if connection.trust_server_certificate == true then -- one rule everywhere: check certificates unless told not to
 			table.insert(cmd, "-C")
 		end
 		table.insert(cmd, "-Q")
@@ -797,7 +797,7 @@ local function fetch_functions(connection, force_refresh, async)
 		else
 			table.insert(cmd, "-E")
 		end
-		if connection.trust_server_certificate ~= false then
+		if connection.trust_server_certificate == true then -- one rule everywhere: check certificates unless told not to
 			table.insert(cmd, "-C")
 		end
 		table.insert(cmd, "-Q")
@@ -848,7 +848,7 @@ local function fetch_temp_tables(connection, force_refresh, async)
 		else
 			table.insert(cmd, "-E")
 		end
-		if connection.trust_server_certificate ~= false then
+		if connection.trust_server_certificate == true then -- one rule everywhere: check certificates unless told not to
 			table.insert(cmd, "-C")
 		end
 		table.insert(cmd, "-Q")
@@ -2406,7 +2406,7 @@ local function execute_query_for_script(connection, query, callback)
 		end
 
 		-- Trust server certificate (for self-signed certs)
-		if connection.trust_server_certificate ~= false then
+		if connection.trust_server_certificate == true then -- one rule everywhere: check certificates unless told not to
 			table.insert(cmd, "-C")
 		end
 

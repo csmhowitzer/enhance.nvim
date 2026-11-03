@@ -6,7 +6,7 @@ describe('enhance.completion', function()
       'sqlserver://db.example:1433/Example%20DB;user=reader%40work;password=p%40ss%3Bword;TrustServerCertificate=true',
       completion.sqlserver_url({
         type = 'sqlserver', server = 'db.example,1433', database = 'Example DB',
-        user = 'reader@work', password = 'p@ss;word',
+        user = 'reader@work', password = 'p@ss;word', trust_server_certificate = true,
       })
     )
     assert.equals('sqlserver://db.example/sample;user=reader', completion.sqlserver_url({
@@ -71,7 +71,7 @@ describe('enhance.completion', function()
     with_mode('dadbod', function()
       completion.setup(sql, {
         type = 'sqlserver', server = 'localhost', database = 'sample',
-        user = 'reader', password = 'secret',
+        user = 'reader', password = 'secret', trust_server_certificate = true,
       })
       completion.setup(other_sql, {
         type = 'sqlserver', host = 'other.example', database = 'other_db',
@@ -80,7 +80,7 @@ describe('enhance.completion', function()
     end)
 
     assert.equals('sqlserver://localhost/sample;user=reader;password=secret;TrustServerCertificate=true', vim.b[sql].db)
-    assert.equals('sqlserver://other.example/other_db;TrustServerCertificate=true', vim.b[other_sql].db)
+    assert.equals('sqlserver://other.example/other_db', vim.b[other_sql].db, 'certificate validated by default')
     assert.equals('vim_dadbod_completion#omni', vim.bo[sql].omnifunc)
     assert.is_nil(vim.b[sqlite].db)
     assert.not_equals('vim_dadbod_completion#omni', vim.bo[sqlite].omnifunc)

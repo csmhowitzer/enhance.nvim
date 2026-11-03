@@ -39,7 +39,7 @@ function M.build_cmd(connection, opts)
   end
 
   -- Trust server certificate (for self-signed certs in dev/test environments)
-  if connection.trust_server_certificate ~= false then
+  if connection.trust_server_certificate == true then -- one rule everywhere: check certificates unless told not to
     table.insert(cmd, "-C")
   end
 

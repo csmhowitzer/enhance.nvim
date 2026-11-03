@@ -14,7 +14,7 @@ local M = {}
 ---@field user string? Username
 ---@field username string? Username (alternative)
 ---@field password string? Password
----@field trust_server_certificate boolean? Trust server certificate for SQL Server (default: true)
+---@field trust_server_certificate boolean? Skip SQL Server certificate validation (TrustServerCertificate=yes; default: validate)
 
 ---@class StatusLineHighlights
 ---@field label string Highlight group for labels (default: 'EnhanceStatusLabel')

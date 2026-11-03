@@ -125,15 +125,16 @@ describe("enhance.db.sqlserver build_cmd", function()
     assert.is_true(found)
   end)
 
-  it("includes -C by default (trust server certificate)", function()
-    local cmd = adapter.build_cmd(base, { query = "SELECT 1;" })
+  it("includes -C (trust server certificate) only with trust_server_certificate = true, like the helper", function()
+    local conn = vim.tbl_extend("force", base, { trust_server_certificate = true })
+    local cmd = adapter.build_cmd(conn, { query = "SELECT 1;" })
     local found = false
     for _, v in ipairs(cmd) do if v == "-C" then found = true end end
     assert.is_true(found)
   end)
 
-  it("omits -C when trust_server_certificate = false", function()
-    local conn = vim.tbl_extend("force", base, { trust_server_certificate = false })
+  it("validates the certificate (no -C) by default", function()
+    local conn = base
     local cmd = adapter.build_cmd(conn, { query = "SELECT 1;" })
     for _, v in ipairs(cmd) do
       assert.not_equals("-C", v)

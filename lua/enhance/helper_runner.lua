@@ -125,7 +125,7 @@ function Runner:run(connection, query, callback, opts)
   -- Enhance's own deadline (not vim.system's, which sends SIGTERM): stopped like a cancel
   local stop_deadline
   local started, process = pcall(self.deps.spawn, { path }, {
-    stdin = body, text = false, stderr = false,
+    stdin = body, text = false, -- stderr is captured (the default): it only explains a crash (see _why)
   }, function(output)
     operation.exited = true
     if stop_deadline then stop_deadline() end
@@ -139,9 +139,10 @@ function Runner:run(connection, query, callback, opts)
     elseif operation.timed_out then
       operation.error = label .. ' helper timed out' .. unconfirmed
     elseif output.signal ~= 0 and output.signal ~= nil then
-      operation.error = label .. ' helper terminated unexpectedly'
+      operation.error = label .. ' helper terminated unexpectedly' .. M._why(output.stderr, connection)
     else
       operation.response, operation.error = adapter.decode_response(output.stdout, output.code, db)
+      if operation.error then operation.error = operation.error .. M._why(output.stderr, connection) end
       if operation.cap and operation.response then M._cap(operation.response, operation.cap) end
     end
     deliver(self, operation)
@@ -161,6 +162,25 @@ end
 ---@return EnhanceHelperRunner
 local function new(deps)
   return setmetatable({ deps = deps }, Runner)
+end
+
+---Why a helper failed, from its stderr: the first line (e.g. "Unhandled exception. System.…"), without the
+---password, at most 200 characters; "" when there's nothing safe to add
+---@param stderr string?
+---@param connection table
+---@return string
+function M._why(stderr, connection)
+  local line = type(stderr) == 'string' and vim.trim(stderr):match('^[^\r\n]+') or nil
+  if not line or line == '' then return '' end
+  local password = type(connection) == 'table' and connection.password
+  if type(password) == 'string' and password ~= '' then
+    if #password < 6 then
+      if line:find(password, 1, true) then return '' end -- a short password can't be told from other text
+    else
+      line = line:gsub(vim.pesc(password), '[redacted]')
+    end
+  end
+  return ': ' .. line:sub(1, 200)
 end
 
 ---Keep at most `cap` rows per result set (for helpers that can't do it themselves), noting the total

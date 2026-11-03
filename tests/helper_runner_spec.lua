@@ -54,7 +54,7 @@ describe('asynchronous helper lifecycle', function()
     assert.equals(sql, vim.json.decode(spawn[3].stdin).query)
     assert.equals('secret-password', vim.json.decode(spawn[3].stdin).connection.password)
     assert.is_false(spawn[3].text)
-    assert.is_false(spawn[3].stderr)
+    assert.is_nil(spawn[3].stderr, 'stderr captured (only used to explain a crash)')
     assert.equals(240, vim.json.decode(spawn[3].stdin).commandTimeoutSeconds)
     assert.is_nil(spawn[3].timeout) -- Enhance's own deadline: stopped like a cancel, not SIGTERM
     assert.equals(260000, timers[1].ms)
@@ -134,9 +134,29 @@ describe('asynchronous helper lifecycle', function()
       completion({ code = case[2], signal = case[3], stdout = 'secret-password', stderr = 'secret-password' })
       flush()
       assert.is_nil(received)
-      assert.equals(case[4], err)
+      assert.equals(case[4] .. ': [redacted]', err, 'the reason from stderr, never the password')
     end)
   end
+
+  it('explains a crash with the first stderr line, and names the engine', function()
+    local err
+    connection.type = 'mysql'
+    create():run(connection, 'SELECT 1', function(_, value) err = value end)
+    connection.type = nil
+    completion({ code = 134, signal = 0, stdout = '',
+      stderr = 'Unhandled exception. System.OutOfMemoryException: Insufficient memory\n   at Enhance.Helper…' })
+    flush()
+    assert.equals('Invalid MySQL helper response: Unhandled exception. System.OutOfMemoryException: Insufficient memory', err)
+  end)
+
+  it('leaves out a stderr line holding a short password', function()
+    local err
+    local short = { server = 's', database = 'd', user = 'u', password = 'pw' }
+    create():run(short, 'SELECT 1', function(_, value) err = value end)
+    completion({ code = 134, signal = 0, stdout = '', stderr = 'login pw failed' })
+    flush()
+    assert.equals('Invalid SQL Server helper response', err)
+  end)
 
   it('delivers once even when the exit callback fires twice', function()
     local count = 0

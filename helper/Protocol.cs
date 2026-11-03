@@ -32,6 +32,9 @@ public sealed record HelperRequest
     public required string Query { get; init; }
     public required ConnectionOptions Connection { get; init; }
     public int CommandTimeoutSeconds { get; init; } = 240;
+    /// <summary>Keep at most this many rows per result set; the rest are read (so later statements still
+    /// run) but discarded and only counted. Null: keep every row. Advertised in --version as "maxRows".</summary>
+    public int? MaxRows { get; init; }
 
     public bool IsValid() => Protocol == HelperProtocol.Version && DbType is "sqlserver" or "mysql" && !string.IsNullOrWhiteSpace(Query)
         && Connection is not null && !string.IsNullOrWhiteSpace(Connection.Server)
@@ -42,7 +45,8 @@ public sealed record HelperRequest
         && (Connection.SslMode is null || Connection.SslMode is "disable" or "prefer" or "require" or "verify-ca" or "verify-full")
         && (DbType != "mysql" || !Connection.TrustServerCertificate)
         && Connection.ConnectTimeoutSeconds is >= 1 and <= 300
-        && CommandTimeoutSeconds is >= 1 and <= 86400;
+        && CommandTimeoutSeconds is >= 1 and <= 86400
+        && (MaxRows is null || MaxRows is >= 1 and <= 10_000_000);
 }
 
 /// <summary>Columns are positional: duplicate/empty names never become JSON object keys.</summary>
@@ -51,6 +55,10 @@ public sealed class ResultSet
 {
     public List<ResultColumn> Columns { get; set; } = new();
     public List<string?[]> Rows { get; set; } = new();
+    /// <summary>Rows the query returned, including any past MaxRows that weren't kept.</summary>
+    public long RowCount { get; set; }
+    /// <summary>True when rows past MaxRows were left out.</summary>
+    public bool Truncated { get; set; }
 }
 
 public sealed record HelperError(string Kind, string Message, int? Number = null,

@@ -10,7 +10,9 @@ public static class HelperHost
     {
         if (args.Length == 1 && args[0] == "--version") {
             await output.WriteLineAsync(JsonSerializer.Serialize(new {
-                protocol = HelperProtocol.Version, helperVersion = "1.1.1"
+                protocol = HelperProtocol.Version, helperVersion = "1.1.2",
+                // optional request fields this helper understands (an older helper rejects unknown fields)
+                features = new[] { "maxRows" }
             }, HelperProtocol.JsonOptions));
             return 0;
         }

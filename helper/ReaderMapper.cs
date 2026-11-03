@@ -53,8 +53,10 @@ public static class ValueEncoder
 public static class ReaderMapper
 {
     /// <summary>Reads actual cells and result boundaries, retaining empty sets and duplicate names.</summary>
+    /// <param name="maxRows">Rows kept per result set; later rows are read (later statements still run)
+    /// but only counted</param>
     public static async Task<List<ResultSet>> ReadAsync(DbDataReader reader, CancellationToken cancellationToken,
-        List<ResultSet>? results = null)
+        List<ResultSet>? results = null, int? maxRows = null)
     {
         results ??= new();
         do {
@@ -63,6 +65,11 @@ public static class ReaderMapper
             for (var column = 0; column < reader.FieldCount; column++)
                 result.Columns.Add(new(reader.GetName(column), reader.GetDataTypeName(column)));
             while (await reader.ReadAsync(cancellationToken)) {
+                result.RowCount++;
+                if (maxRows is int cap && result.Rows.Count >= cap) {
+                    result.Truncated = true;
+                    continue;
+                }
                 var row = new string?[reader.FieldCount];
                 for (var column = 0; column < reader.FieldCount; column++) {
                     // SqlDecimal handles decimal(38,...) without overflowing CLR decimal.

@@ -31,7 +31,7 @@ public sealed class MySqlExecutor : IQueryExecutor
             command.CommandText = request.Query;
             command.CommandTimeout = request.CommandTimeoutSeconds;
             await using var reader = await command.ExecuteReaderAsync(cancellationToken);
-            await ReaderMapper.ReadAsync(reader, cancellationToken, response.ResultSets);
+            await ReaderMapper.ReadAsync(reader, cancellationToken, response.ResultSets, request.MaxRows);
             response.AffectedRows = reader.RecordsAffected >= 0 ? reader.RecordsAffected : null;
             response.Ok = true;
         }

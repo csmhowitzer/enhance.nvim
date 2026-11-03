@@ -41,7 +41,7 @@ public sealed class SqlExecutor : IQueryExecutor
             command.CommandText = request.Query;
             command.CommandTimeout = request.CommandTimeoutSeconds;
             await using var reader = await command.ExecuteReaderAsync(cancellationToken);
-            await ReaderMapper.ReadAsync(reader, cancellationToken, response.ResultSets);
+            await ReaderMapper.ReadAsync(reader, cancellationToken, response.ResultSets, request.MaxRows);
             var affected = reader.RecordsAffected;
             response.AffectedRows = affected >= 0 ? affected : null;
             response.Ok = true;

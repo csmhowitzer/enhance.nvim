@@ -97,6 +97,8 @@ await Test("exposes a structured version handshake without a connection", async 
     var code = await HelperHost.RunAsync(new StringReader(""), output, new[] { "--version" },
         new FakeExecutor((_, _) => throw new Exception("must not execute")));
     Check(code == 0 && JsonDocument.Parse(output.ToString()).RootElement.GetProperty("protocol").GetInt32() == 1, "Handshake failed");
+    var features = JsonDocument.Parse(output.ToString()).RootElement.GetProperty("features");
+    Check(features.EnumerateArray().Any(f => f.GetString() == "maxRows"), "maxRows not advertised");
 });
 
 await Test("handles cancellation and unexpected errors without diagnostics leakage", async () => {
@@ -168,6 +170,25 @@ await Test("preserves MySQL partial-zero dates, microseconds and integer identit
     var builder = MySqlExecutor.BuildConnection(new ConnectionOptions { Server = "localhost", Database = "db" });
     Check(!builder.TreatTinyAsBoolean && builder.UseAffectedRows, "Integer or affected-count semantics changed");
     return Task.CompletedTask;
+});
+
+await Test("keeps maxRows rows per set, counts the rest, and still reads later sets", async () => {
+    var big = new DataTable();
+    big.Columns.Add("n", typeof(int));
+    for (var i = 0; i < 25; i++) big.Rows.Add(i);
+    var small = new DataTable();
+    small.Columns.Add("x", typeof(string));
+    small.Rows.Add("after");
+    using var reader = new DataTableReader(new[] { big, small });
+    var sets = await ReaderMapper.ReadAsync(reader, CancellationToken.None, maxRows: 10);
+    Check(sets[0].Rows.Count == 10 && sets[0].RowCount == 25 && sets[0].Truncated, "Cap or count wrong");
+    Check(sets[1].Rows.Count == 1 && !sets[1].Truncated && sets[1].Rows[0][0] == "after", "Later set lost");
+    var json = Json(sets);
+    Check(json.Contains("\"truncated\":true") && json.Contains("\"rowCount\":25"), "Truncation not in the protocol");
+    var request = new HelperRequest { Protocol = 1, Query = "SELECT 1", MaxRows = 0,
+        Connection = new ConnectionOptions { Server = "s", Database = "d" } };
+    Check(!request.IsValid() && (request with { MaxRows = 10 }).IsValid() && (request with { MaxRows = null }).IsValid(),
+        "maxRows validation");
 });
 
 await Test("redacts real passwords but never mangles messages with short ones", () => {

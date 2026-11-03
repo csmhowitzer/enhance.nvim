@@ -8,73 +8,6 @@ local sqlserver_adapter = require("enhance.db.sqlserver")
 local mysql_adapter     = require("enhance.db.mysql")
 local postgres_adapter  = require("enhance.db.postgres")
 
----Count rows from query output and remove footer lines
----Handles both SELECT queries (counts data rows) and DML queries (parses "rows affected")
----Modifies output_lines in place to remove database footer messages
----@param output_lines string[] Query output lines (modified in place)
----@param db_type string Database type
----@return number Row count or rows affected
-local function count_rows(output_lines, db_type)
-  local normalized_type = db_type:lower():gsub("[%s%-_]", "")
-  local row_count = 0
-
-  -- Try to parse "rows affected" message first (INSERT/UPDATE/DELETE)
-  if normalized_type == "sqlserver" or normalized_type == "mssql" then
-    -- Count total rows from all "(X rows affected)" markers
-    -- DO NOT remove these lines - parser needs them to detect multiple result sets
-    for _, line in ipairs(output_lines) do
-      local count = line:match("%((%d+) rows? affected%)")
-      if count then
-        row_count = row_count + tonumber(count)
-      end
-    end
-    if row_count > 0 then
-      return row_count
-    end
-  elseif normalized_type == "mysql" or normalized_type == "mariadb" then
-    for i = #output_lines, 1, -1 do
-      local line = output_lines[i]
-      local count = line:match("(%d+) rows? affected")
-      if count then
-        row_count = tonumber(count)
-        table.remove(output_lines, i)  -- Remove the footer line
-      end
-    end
-    if row_count > 0 then
-      return row_count
-    end
-  elseif normalized_type == "postgres" or normalized_type == "postgresql" then
-    for i = #output_lines, 1, -1 do
-      local line = output_lines[i]
-      -- INSERT 0 5, UPDATE 5, DELETE 5
-      local count = line:match("^%w+%s+%d*%s*(%d+)")
-      if count then
-        row_count = tonumber(count)
-        table.remove(output_lines, i)  -- Remove the footer line
-      end
-    end
-    if row_count > 0 then
-      return row_count
-    end
-  end
-
-  -- No "rows affected" found, count data rows (SELECT query)
-  -- Skip first 2 lines (headers), count data rows, remove footer messages
-  row_count = 0
-  for i = #output_lines, 3, -1 do  -- Iterate backwards to safely remove
-    local line = output_lines[i]
-    if line:match("%(.*rows affected%)") or
-       line:match("rows in set") or
-       line:match("^%(.*rows%)") then
-      table.remove(output_lines, i)  -- Remove footer line
-    elseif line:match("%S") then
-      row_count = row_count + 1
-    end
-  end
-
-  return row_count
-end
-
 ---Test database connection
 ---@param connection table Database connection
 ---@return boolean success True if connection successful
@@ -259,7 +192,8 @@ end
 ---@param query_bufnr number? Optional query buffer number
 ---@param execute_single_fn function DB-specific single-statement executor
 ---  Signature: fn(connection, stmt_text) -> parsed_result, err, duration, row_count
-local function display_debatch(connection, query_bufnr, all_statement_results, total_duration, had_error)
+---@param extra table? More metadata (run, truncated, max_rows)
+local function display_debatch(connection, query_bufnr, all_statement_results, total_duration, had_error, extra)
   local formatter = require("enhance.formatter")
   local formatted_lines, total_table_rows, result_rows = formatter.format_multiple_statements(all_statement_results)
 
@@ -285,6 +219,7 @@ local function display_debatch(connection, query_bufnr, all_statement_results, t
     statement_results = all_statement_results,
     result_rows     = result_rows,
   }
+  for k, v in pairs(extra or {}) do metadata[k] = v end
 
   require("enhance.results").display(formatted_lines, connection, query_bufnr, metadata)
 
@@ -324,32 +259,6 @@ local function execute_debatch(connection, groups, query_bufnr, execute_single_f
     if err then had_error = true; break end
   end
   display_debatch(connection, query_bufnr, results, duration, had_error)
-end
-
-local function execute_debatch_async(connection, groups, query_bufnr, state, is_current, finish)
-  local results, duration = {}, 0
-  local function next_group(index)
-    local group = groups[index]
-    if not group then
-      finish()
-      display_debatch(connection, query_bufnr, results, duration, false)
-      return
-    end
-    local sql = group_sql(group)
-    state.process = sqlite_adapter.execute_single_async(connection, sql, function(parsed, err, elapsed, rows)
-      if not is_current() or (query_bufnr and not vim.api.nvim_buf_is_valid(query_bufnr)) then return end
-      state.process = nil
-      duration = duration + elapsed
-      append_group_results(results, group, connection, sql, parsed, err, elapsed, rows)
-      if err then
-        finish()
-        display_debatch(connection, query_bufnr, results, duration, true)
-      else
-        next_group(index + 1)
-      end
-    end)
-  end
-  next_group(1)
 end
 
 ---Execute SQLite statements individually (de-batched)
@@ -413,214 +322,63 @@ function M.execute_sqlite(connection, query, query_bufnr, opts)
     return false, err
   end
 
-  -- Detect statements BEFORE execution (Phase 1)
-  local statement_detector = require("enhance.statement_detector")
-  local detected_statements = statement_detector.detect_statements(query)
-
-  -- Classify execution strategy (Phase 2)
-  local statement_classifier = require("enhance.statement_classifier")
-  local classification = statement_classifier.classify_for_execution(detected_statements)
-
-  -- Route to appropriate execution path
-  if classification.execution_mode == "debatch" then
-    -- Use new de-batch execution
-    execute_debatch_async(connection, classification.groups, query_bufnr, state, function()
-      return sqlite_queries[key] == state
-    end, function() sqlite_queries[key] = nil end)
-    return
+  -- One sqlite3 process for the whole script (see db/sqlite.lua): PRAGMAs and temp tables apply to the
+  -- statements after them; each statement's rows, changes or error come back separately
+  local statements = require("enhance.statement_detector").detect_statements(query)
+  if #statements == 0 then statements = { { type = 'UNKNOWN', text = query } } end
+  local cap = opts and opts.max_rows
+  if cap == nil then
+    local ok_config, enhance = pcall(require, 'enhance')
+    local config = ok_config and type(enhance.get_config) == 'function' and enhance.get_config() or nil
+    cap = type(config) == 'table' and config.max_rows
+    if cap == nil then cap = 10000 end
   end
-
-  -- Continue with existing batch execution for batch mode
-
-  local query_upper = query:upper()
-  local is_dml, exec_query = sqlite_adapter.prepare_query(query)
-
-  -- Collect errors for display in results window
-  local error_lines = {}
-
-  -- Pass query as command-line argument
-  local timer, finished, timed_out = nil, false, false
-  local job = vim.fn.jobstart({
-    'sqlite3',
-    db_path,
-    '-column',    -- Columnar output
-    '-header',    -- Show column headers
-    exec_query,   -- Query as argument (possibly with changes() appended)
-  }, {
-    stdout_buffered = true,
-    on_stdout = function(_, data)
-      if data then
-        for _, line in ipairs(data) do
-          if line ~= "" then
-            table.insert(output_lines, line)
-          end
-        end
-      end
-    end,
-    on_stderr = function(_, data)
-      if data then
-        for _, line in ipairs(data) do
-          if line ~= "" then
-            table.insert(error_lines, line)
-          end
-        end
-      end
-    end,
-    on_exit = function(_, exit_code)
-      finished = true
-      if timer and not timer:is_closing() then timer:stop(); timer:close() end
+  state.process = sqlite_adapter.run_script_async(connection, statements, { max_rows = cap or nil },
+    function(results, err, duration)
       if sqlite_queries[key] ~= state then return end
       sqlite_queries[key] = nil
       if query_bufnr and not vim.api.nvim_buf_is_valid(query_bufnr) then return end
-      local end_time = vim.loop.hrtime()
-      local duration = (end_time - start_time) / 1000000 -- Convert to milliseconds
-
-      if exit_code == 0 and not timed_out then
-        local row_count = 0
-
-        -- For DML statements, extract the changes() result from the last line
-        if is_dml and #output_lines > 0 then
-          -- The last line should be the changes() result
-          local last_line = output_lines[#output_lines]
-          local changes = tonumber(last_line)
-          if changes then
-            row_count = changes
-            -- Remove the changes() output lines (header + separator + value)
-            -- Typically: "changes()", "----------", "200"
-            if #output_lines >= 3 then
-              table.remove(output_lines) -- Remove value
-              table.remove(output_lines) -- Remove separator
-              table.remove(output_lines) -- Remove header
-            end
-          end
-        else
-          -- For SELECT queries, count rows using unified logic
-          row_count = count_rows(output_lines, connection.type)
-        end
-
-        -- Detect query type for better messaging
-        local query_type = nil
-        if query_upper:match("^CREATE%s+TABLE") then
-          query_type = "CREATE_TABLE"
-        elseif query_upper:match("^DROP%s+TABLE") then
-          query_type = "DROP_TABLE"
-        elseif query_upper:match("^ALTER%s+TABLE") then
-          query_type = "ALTER_TABLE"
-        elseif query_upper:match("^INSERT%s") then
-          query_type = "INSERT"
-        elseif query_upper:match("^UPDATE%s") then
-          query_type = "UPDATE"
-        elseif query_upper:match("^DELETE%s") then
-          query_type = "DELETE"
-        end
-
-        -- Build metadata
-        local metadata = {
-          execution_time = duration,
-          row_count = row_count,
-          db_type = connection.type,
-          timestamp = os.date("%Y-%m-%d %H:%M:%S"),
-          connection_name = connection.name,
-          query_type = query_type,
-        }
-
-        -- Parse and format results for consistent display (if enabled)
-        local config = require("enhance.config")
-        local formatted_lines = output_lines
-        local parsed_result = nil
-        if config.get("format_results") then
-          local parser = require("enhance.parser")
-          local formatter = require("enhance.formatter")
-
-          -- Phase 2: Parse output (supports multiple result sets)
-          parsed_result = parser.parse(output_lines, connection.type)
-
-          -- Phase 3 & 4: Match statements to output and format
-          if #detected_statements > 0 then
-            local statement_matcher = require("enhance.statement_matcher")
-            local matched_results = statement_matcher.match_statements(
-              detected_statements,
-              parsed_result,
-              metadata
-            )
-            local total_table_rows
-            formatted_lines, total_table_rows, metadata.result_rows = formatter.format_multiple_statements(matched_results)
-            metadata.statement_results = matched_results
-
-            -- Update metadata for multiple statements
-            -- Use matched_results count (filters out transaction control statements)
-            metadata.statement_count = #matched_results
-            metadata.total_table_rows = total_table_rows
-          else
-            -- Fallback to old format for backward compatibility
-            formatted_lines, metadata.result_rows = formatter.format(parsed_result)
-          end
-
-          -- Add parsed result to metadata for JSON detection
-          metadata.parsed_result = parsed_result
-        end
-
-        -- Display results with metadata (no footer added here)
-        require("enhance.results").display(formatted_lines, connection, query_bufnr, metadata)
-
-        -- Auto-refresh explorer if this was a DDL statement (CREATE/DROP/ALTER TABLE)
-        local query_upper = query:upper():gsub("^%s+", "")
-        if query_upper:match("^CREATE%s+TABLE") or
-           query_upper:match("^DROP%s+TABLE") or
-           query_upper:match("^ALTER%s+TABLE") then
-          -- Refresh explorer to show updated table list
-          vim.schedule(function()
-            local explorer = require("enhance.explorer")
-            if explorer.is_open() then
-              explorer.refresh()
-            end
-          end)
-        end
-      else
-        -- Display error in results window
-        local error_display = {
-          "Query Execution Failed",
-        }
-
-        if timed_out then
-          table.insert(error_display, 'SQLite query timed out after '
-            .. require('enhance.db.query_timeout').command_seconds .. ' seconds')
-        elseif #error_lines > 0 then
-          for _, err_line in ipairs(error_lines) do
-            table.insert(error_display, err_line)
-          end
-        else
-          table.insert(error_display, "Exit code: " .. exit_code)
-        end
-
-        -- Also show notification for immediate feedback
+      if err then
         vim.notify("Query execution failed", vim.log.levels.ERROR)
-
-        -- Display error in results window with cursor movement
-        require("enhance.results").display(error_display, connection, query_bufnr, {
-          execution_time = (vim.loop.hrtime() - start_time) / 1000000,
-          db_type = connection.type,
-          timestamp = os.date("%Y-%m-%d %H:%M:%S"),
-          connection_name = connection.name,
-          is_error = true,  -- Flag to apply error highlighting
+        require("enhance.results").display({ "Query Execution Failed", err }, connection, query_bufnr, {
+          execution_time = duration, db_type = connection.type, timestamp = os.date("%Y-%m-%d %H:%M:%S"),
+          connection_name = connection.name, is_error = true, run = run,
         })
+        return
       end
-    end,
-  })
-  if job <= 0 then
-    sqlite_queries[key] = nil
-    require('enhance.results').display({ 'Query Execution Failed', 'Failed to start SQLite CLI' },
-      connection, query_bufnr, { db_type = connection.type, connection_name = connection.name, is_error = true })
-    vim.notify('Failed to start SQLite CLI', vim.log.levels.ERROR)
-  elseif not finished then
-    state.job = job
-    timer = vim.defer_fn(function()
-      if finished then return end
-      timed_out = true
-      vim.fn.jobstop(job)
-    end, require('enhance.db.query_timeout').command_seconds * 1000)
-    state.timer = timer
-  end
+
+      -- one statement that returned rows: the same table display as the other engines
+      local only = #statements == 1 and results[1]
+      if only and only.result and not only.error then
+        local parsed = only.result
+        local lines, result_rows = require("enhance.formatter").format(parsed)
+        require("enhance.results").display(lines, connection, query_bufnr, {
+          execution_time = duration, row_count = #parsed.rows, db_type = connection.type,
+          timestamp = os.date("%Y-%m-%d %H:%M:%S"), connection_name = connection.name,
+          parsed_result = parsed, result_rows = result_rows, run = run,
+          truncated = parsed.truncated, total_rows = parsed.total_rows, max_rows = parsed.truncated and cap or nil,
+        })
+        return
+      end
+
+      -- several statements (or a write): one section per statement that ran, stopping at an error
+      local statement_results, had_error, truncated, total = {}, false, nil, 0
+      for i, outcome in ipairs(results) do
+        local stmt = statements[i]
+        local is_write = stmt.type == 'INSERT' or stmt.type == 'UPDATE' or stmt.type == 'DELETE'
+        local rows = outcome.result and #outcome.result.rows or (is_write and outcome.changes) or 0
+        statement_results[#statement_results + 1] = make_statement_result(stmt, connection, i == 1 and duration or 0,
+          rows, outcome.result, outcome.error)
+        if outcome.result then
+          total = total + outcome.result.total_rows
+          truncated = truncated or outcome.result.truncated
+        end
+        if outcome.error then had_error = true; break end
+      end
+      display_debatch(connection, query_bufnr, statement_results, duration, had_error,
+        { run = run, truncated = truncated, max_rows = truncated and cap or nil })
+    end)
+  -- (if sqlite3 couldn't start, the callback still runs, with the error, and frees the slot)
 end
 
 local sqlserver_queries = {}

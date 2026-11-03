@@ -86,113 +86,78 @@ describe('SQLite query timeout', function()
     if not ok then error(err) end
   end)
 
-  it('stops an asynchronous SQLite batch only after the four-minute deadline', function()
-    local original_readable, original_jobstart = vim.fn.filereadable, vim.fn.jobstart
-    local original_jobstop, original_defer, original_notify = vim.fn.jobstop, vim.defer_fn, vim.notify
-    local results = require('enhance.results')
-    local original_display = results.display
-    local deadline, fire, stopped, job_opts, displayed
+  -- the whole script runs in one sqlite3 process (db/sqlite.lua run_script_async)
+  local function with_fake_sqlite(fn)
+    local saved = { vim.system, vim.fn.filereadable, vim.notify, require('enhance.results').display }
+    local calls, displayed = {}, {}
     vim.fn.filereadable = function() return 1 end
-    vim.fn.jobstart = function(_, opts) job_opts = opts; return 99 end
-    vim.fn.jobstop = function(job)
-      stopped = job
-      job_opts.on_exit(nil, 0)
-      return 1
-    end
-    vim.defer_fn = function(callback, ms)
-      fire, deadline = callback, ms
-      return { stop = function() end, close = function() end, is_closing = function() return false end }
-    end
     vim.notify = function() end
-    results.display = function(lines, _, _, metadata) displayed = { lines = lines, metadata = metadata } end
-    local ok, err = pcall(function()
-      require('enhance.executor').execute_sqlite({ type = 'sqlite', path = ':memory:' }, 'SELECT 1;')
-      assert.equals(240000, deadline)
-      assert.is_nil(stopped)
-      fire()
-      assert.equals(99, stopped)
-      assert.is_true(displayed.metadata.is_error)
-      assert.matches('SQLite query timed out after 240 seconds', table.concat(displayed.lines, '\n'), 1, true)
-    end)
-    vim.fn.filereadable, vim.fn.jobstart, vim.fn.jobstop = original_readable, original_jobstart, original_jobstop
-    vim.defer_fn, vim.notify = original_defer, original_notify
-    results.display = original_display
+    require('enhance.results').display = function(lines, _, bufnr, metadata)
+      displayed[#displayed + 1] = { lines = lines, metadata = metadata, bufnr = bufnr }
+    end
+    vim.system = function(cmd, opts, on_exit)
+      local call = { cmd = cmd, opts = opts, on_exit = on_exit, killed = false }
+      call.kill = function() call.killed = true end
+      calls[#calls + 1] = call
+      return call
+    end
+    local ok, err = pcall(fn, calls, displayed)
+    vim.system, vim.fn.filereadable, vim.notify, require('enhance.results').display = unpack(saved)
     if not ok then error(err) end
+  end
+  local function settle() vim.wait(50, function() return false end) end
+
+  it('runs the script in one sqlite3 process on stdin, bounded by the four-minute deadline', function()
+    with_fake_sqlite(function(calls, displayed)
+      require('enhance.executor').execute_sqlite({ type = 'sqlite', path = ':memory:' }, '-- leading comment\nSELECT 1;')
+      assert.equals(1, #calls)
+      assert.same({ 'sqlite3', '-bail', ':memory:' }, calls[1].cmd)
+      assert.equals(240000, calls[1].opts.timeout)
+      assert.matches('-- leading comment', calls[1].opts.stdin, 1, true)
+      calls[1].on_exit({ code = 124, signal = 0, stdout = '', stderr = '' })
+      settle()
+      assert.is_true(displayed[1].metadata.is_error)
+      assert.matches('SQLite query timed out after 240 seconds', table.concat(displayed[1].lines, '\n'), 1, true)
+    end)
   end)
 
   it('reports a missing SQLite executable rather than leaving results pending', function()
-    local old_readable, old_jobstart, old_notify = vim.fn.filereadable, vim.fn.jobstart, vim.notify
-    local results = require('enhance.results')
-    local old_display, displayed = results.display
-    vim.fn.filereadable = function() return 1 end
-    vim.fn.jobstart = function() return -1 end
-    vim.notify = function() end
-    results.display = function(lines, _, _, metadata) displayed = { lines = lines, metadata = metadata } end
-    local ok, err = pcall(function()
+    with_fake_sqlite(function(_, displayed)
+      vim.system = function() error('ENOENT: no such file or directory') end
       require('enhance.executor').execute_sqlite({ type = 'sqlite', path = ':memory:' }, 'SELECT 1;')
-      assert.is_true(displayed.metadata.is_error)
-      assert.matches('Failed to start SQLite', table.concat(displayed.lines, '\n'), 1, true)
+      settle()
+      assert.is_true(displayed[1].metadata.is_error)
+      assert.matches('Failed to start SQLite', table.concat(displayed[1].lines, '\n'), 1, true)
     end)
-    vim.fn.filereadable, vim.fn.jobstart, vim.notify = old_readable, old_jobstart, old_notify
-    results.display = old_display
-    if not ok then error(err) end
   end)
 
-  it('starts SQLite de-batched work without blocking and preserves partial results', function()
-    local sqlite = require('enhance.db.sqlite')
-    local old_async, old_notify, old_readable = sqlite.execute_single_async, vim.notify, vim.fn.filereadable
-    local results = require('enhance.results')
-    local old_display, pending, queries, displayed = results.display, {}, {}, nil
-    sqlite.execute_single_async = function(_, sql, callback)
-      queries[#queries + 1] = sql
-      pending[#pending + 1] = callback
-    end
-    vim.notify = function() end
-    vim.fn.filereadable = function() return 1 end
-    results.display = function(_, _, _, metadata) displayed = metadata end
-    local ok, err = pcall(function()
+  it('shows the statements that ran and the error that stopped the script', function()
+    with_fake_sqlite(function(calls, displayed)
       require('enhance.executor').execute_sqlite({ type = 'sqlite', path = ':memory:' },
-        'UPDATE t SET x=1; UPDATE t SET x=2;')
-      assert.equals(1, #pending)
-      pending[1]({ headers = { 'x' }, rows = { { '1' } } }, nil, 1, 1)
-      assert.equals(2, #pending)
-      pending[2](nil, 'SQLite failure', 2, 0)
-      assert.equals(2, #queries)
-      assert.is_true(displayed.is_error)
-      assert.equals(2, #displayed.statement_results)
-      assert.equals(1, displayed.statement_results[1].rows)
+        'UPDATE t SET x = 1; SELECT bad; UPDATE t SET x = 2;')
+      local nonce = calls[1].opts.stdin:match('\1ENHANCE(%d+):1\1')
+      local m = function(i) return '\1ENHANCE' .. nonce .. ':' .. i .. '\1\n' end
+      calls[1].on_exit({ code = 1, signal = 0, stdout = m(1) .. 'changes: 3   total_changes: 3\n' .. m(2),
+        stderr = 'Parse error near line 7: no such column: bad\n  SELECT bad;\n         ^--- error here\n' })
+      settle()
+      local metadata = displayed[1].metadata
+      assert.is_true(metadata.is_error)
+      assert.equals(2, #metadata.statement_results)
+      assert.equals(3, metadata.statement_results[1].rows)
+      assert.equals('ERROR: no such column: bad', metadata.statement_results[2].message)
     end)
-    sqlite.execute_single_async, vim.notify, vim.fn.filereadable = old_async, old_notify, old_readable
-    results.display = old_display
-    if not ok then error(err) end
   end)
 
-  it('cancels a superseded SQLite de-batch and ignores its late result', function()
-    local sqlite = require('enhance.db.sqlite')
-    local old_async, old_notify, old_readable = sqlite.execute_single_async, vim.notify, vim.fn.filereadable
-    local results = require('enhance.results')
-    local old_display, pending, cancelled, displays = results.display, {}, 0, 0
-    vim.fn.filereadable = function() return 1 end
-    vim.notify = function() end
-    sqlite.execute_single_async = function(_, _, callback)
-      pending[#pending + 1] = callback
-      return { kill = function() cancelled = cancelled + 1 end }
-    end
-    results.display = function() displays = displays + 1 end
-    local ok, err = pcall(function()
+  it('a new run from the same buffer stops the old process and ignores its late result', function()
+    with_fake_sqlite(function(calls, displayed)
       local executor = require('enhance.executor')
-      -- superseded = another run from the same buffer (runs without a buffer each get their own slot)
       local buf = vim.api.nvim_create_buf(false, true)
-      executor.execute_sqlite({ type = 'sqlite', path = ':memory:' }, 'UPDATE t SET x=1; UPDATE t SET x=2;', buf)
-      executor.execute_sqlite({ type = 'sqlite', path = ':memory:' }, 'UPDATE t SET x=3; UPDATE t SET x=4;', buf)
-      assert.equals(1, cancelled)
-      pending[1]({ rows = {} }, nil, 1, 0)
-      assert.equals(2, #pending)
-      pending[2](nil, 'failed', 1, 0)
-      assert.equals(1, displays)
+      executor.execute_sqlite({ type = 'sqlite', path = ':memory:' }, 'SELECT 1;', buf)
+      executor.execute_sqlite({ type = 'sqlite', path = ':memory:' }, 'SELECT 2;', buf)
+      assert.is_true(calls[1].killed)
+      calls[1].on_exit({ code = 0, signal = 0, stdout = '', stderr = '' })
+      settle()
+      assert.equals(0, #displayed)
     end)
-    sqlite.execute_single_async, vim.notify, vim.fn.filereadable = old_async, old_notify, old_readable
-    results.display = old_display
-    if not ok then error(err) end
   end)
 end)

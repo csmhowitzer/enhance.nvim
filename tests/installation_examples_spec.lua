@@ -3,7 +3,7 @@ describe('public lazy.nvim installation examples', function()
   local function check(spec)
     assert.equals('csmhowitzer/enhance.nvim', spec[1])
     assert.is_nil(spec[2], 'Dependency repositories must not be positional plugin fields')
-    assert.are.same({ 'kristijanhusak/vim-dadbod', 'kristijanhusak/vim-dadbod-completion' }, spec.dependencies)
+    assert.is_nil(spec.dependencies, 'nothing is required: completion is built in (enhance.bod)')
     assert.is_nil(spec.dir, 'Public installation must not depend on a developer checkout')
     assert.is_nil(spec.build, 'Use the automatic build.lua discovery rather than overriding it')
   end

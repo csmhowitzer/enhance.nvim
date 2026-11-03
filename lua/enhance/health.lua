@@ -48,15 +48,11 @@ function M.check()
   -- Check plugin dependencies
   vim.health.start("Plugin Dependencies")
 
-  -- Check vim-dadbod (required)
+  -- vim-dadbod: only vim-dadbod-completion needs it (completion = "dadbod"); Enhance itself doesn't use it
   if vim.fn.exists(':DB') == 2 then
-    vim.health.ok("vim-dadbod is installed")
+    vim.health.ok("vim-dadbod is installed (only used with completion = \"dadbod\")")
   else
-    vim.health.error("vim-dadbod is required but not found", {
-      "Install vim-dadbod: https://github.com/tpope/vim-dadbod",
-      "Add to your plugin manager:",
-      '  { "tpope/vim-dadbod" }',
-    })
+    vim.health.info("vim-dadbod not installed: only needed with completion = \"dadbod\"")
   end
 
   -- Check vim-dadbod-completion (recommended)
@@ -84,7 +80,7 @@ function M.check()
   if check_command("sqlcmd") then
     vim.health.ok("sqlcmd found: " .. vim.fn.exepath("sqlcmd"))
   else
-    vim.health.info("sqlcmd not found - SQL Server only needed with explorer_source = \"cli\"", {
+    vim.health.info("sqlcmd not found: SQL Server doesn't need it (only explorer_source = \"cli\" does)", {
       "Install: brew install sqlcmd (macOS) or see Microsoft docs for Windows/Linux",
     })
   end
@@ -92,7 +88,7 @@ function M.check()
   if check_command("mysql") then
     vim.health.ok("mysql found: " .. vim.fn.exepath("mysql"))
   else
-    vim.health.info("mysql not found - MySQL only needed with explorer_source = \"cli\"", {
+    vim.health.info("mysql not found: MySQL doesn't need it (only explorer_source = \"cli\" does)", {
       "Install: brew install mysql-client (macOS) or apt install mysql-client (Linux)",
     })
   end
@@ -100,7 +96,7 @@ function M.check()
   if check_command("psql") then
     vim.health.ok("psql found: " .. vim.fn.exepath("psql"))
   else
-    vim.health.info("psql not found - PostgreSQL only needed with explorer_source = \"cli\"", {
+    vim.health.info("psql not found: PostgreSQL doesn't need it (only explorer_source = \"cli\" does)", {
       "Install: brew install postgresql (macOS) or apt install postgresql-client (Linux)",
     })
   end

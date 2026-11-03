@@ -23,7 +23,7 @@ A pure Lua database interface for Neovim with intelligent result formatting and 
 ### Neovim Version
 
 - **Required**: Neovim 0.10+ (for floating window features)
-- **Required**: [vim-dadbod](https://github.com/kristijanhusak/vim-dadbod) for the behind the scenes database CLI tool execution support
+- **Optional**: [vim-dadbod](https://github.com/tpope/vim-dadbod), only as vim-dadbod-completion's dependency (`completion = "dadbod"`)
 - **Optional**: [vim-dadbod-completion](https://github.com/kristijanhusak/vim-dadbod-completion), only with `completion = "dadbod"` (Enhance completes SQL itself by default)
 
 ### CLI Tools
@@ -83,7 +83,7 @@ apt install postgresql-client
 
 Install only the tools for databases you use.
 
-Run `:checkhealth enhance` to verify CLI tools and *vim-dadbod* are installed
+Run `:checkhealth enhance` to verify the helpers and `sqlite3` are installed
 
 ### Docker Connections
 
@@ -111,10 +111,8 @@ When connecting to databases running in Docker containers, note the following:
 return {
   {
     "csmhowitzer/enhance.nvim",
-    dependencies = {
-      "kristijanhusak/vim-dadbod", -- required
-      "kristijanhusak/vim-dadbod-completion", -- optional: only for completion = "dadbod"
-    },
+    -- no dependencies: completion is built in (enhance.bod). For completion = "dadbod" add
+    -- dependencies = { "tpope/vim-dadbod", "kristijanhusak/vim-dadbod-completion" }
     config = function()
       require("enhance").setup({
         enabled = true,

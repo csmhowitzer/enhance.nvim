@@ -40,10 +40,8 @@ Using lazy.nvim:
 >lua
     {
       "csmhowitzer/enhance.nvim",
-      dependencies = {
-        "kristijanhusak/vim-dadbod",  -- required
-        "kristijanhusak/vim-dadbod-completion",  -- optional
-      },
+      -- no dependencies: completion is built in (enhance.bod). For completion = "dadbod" add
+      -- dependencies = { "tpope/vim-dadbod", "kristijanhusak/vim-dadbod-completion" }
       config = function()
         require("enhance").setup({
           enabled = true,
@@ -325,12 +323,15 @@ Query Buffer Keymaps                                     *enhance-keymaps-query*
 
 SQL completion                                           *enhance-completion*
 
-Enhance SQL Server query buffers expose their connection to
-vim-dadbod-completion. With its blink.cmp source enabled for SQL files,
-typing offers table names, columns (including aliases), and SQL keywords.
-Use <C-x><C-o> in insert mode for built-in omnifunc completion.
-Each query buffer uses its own database connection. See README.md for the
-blink.cmp source configuration.
+enhance.bod completes SQL in query buffers and attached buffers (DB pads)
+from the connected database's catalog, fetched in the background through
+the helper (SQL Server, MySQL, PostgreSQL). Suggestions are labelled [EB]
+and fit the cursor: tables after FROM/JOIN, procedures after EXEC, the
+statement's columns (type, nullability, keys) in SELECT/WHERE/ON, only a
+table's columns after "alias." or "table.", a schema's tables after
+"schema.". SQL keywords come last. The blink.cmp source registers itself;
+without blink use <C-x><C-o>. Option: completion = "bod" (default),
+"dadbod" (vim-dadbod-completion) or false.
 
 Results Buffer Keymaps                                   *enhance-keymaps-results*
 

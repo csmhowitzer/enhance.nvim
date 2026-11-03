@@ -186,7 +186,6 @@ require("enhance").setup({
 | `connections_file` | string | `~/.local/share/enhance/connections.json` | Path to connections JSON file |
 | `connections` | table[] | `{}` | Connections listed inline (`{ { name = "Local", type = "sqlite", path = "~/app.db" } }`); when set, used instead of `connections_file` |
 | `keymaps.execute_query` | string | `<F5>` | Keymap to execute query |
-| `keymaps.save_query` | string | `:w` | Keymap to save query |
 | `syntax.tsql` | boolean | `true` | T-SQL colours for SQL Server query buffers and buffers attached through the API (DB pads), instead of treesitter's `sql` parser, which can't parse T-SQL |
 | `tmp_retention_days` | number \| false | `14` | Temporary query files (New Query, auto-saved on quit) untouched for this many days and not open are deleted when the workspace starts; saved queries are never touched. `false` keeps them all |
 | `explorer_source` | `"catalog"` \| `"cli"` | `"catalog"` | Where the explorer tree, dashboards and object scripts get their metadata: the helper (the tree from enhance.catalog, the same fetch completion uses; no `sqlcmd`/`mysql`/`psql`), or the CLIs as before. `"cli"` is for comparing and will be removed |

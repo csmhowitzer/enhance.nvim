@@ -45,7 +45,6 @@ function M.defaults()
       -- Was <leader>d before 2026-10 (LazyVim's debug group); set prefix = "<leader>d" to keep the old keys.
       prefix = "<leader>o",
       execute_query = "<F5>",
-      save_query = ":w",
     },
     -- T-SQL colours (treesitter's sql parser can't parse T-SQL): SQL Server query buffers and attached
     -- buffers get syntax/enhance_tsql.vim. all_sql_files = true also uses it for every other .sql file
@@ -486,6 +485,36 @@ end
 function M.merge(user_config)
   local defaults = M.defaults()
   return vim.tbl_deep_extend("force", defaults, user_config or {})
+end
+
+-- options whose tables hold the user's own keys (group names, connections)
+local FREE_FORM = { highlights = true, connections = true, connections_file = true }
+-- options that were removed, and why
+local RETIRED = {
+  ['keymaps.save_query'] = 'no longer used (:w in a query buffer always saves it)',
+}
+
+---Option keys setup() doesn't know (typos, removed options), as "a.b" paths with a reason
+---@param user_config table?
+---@return string[] problems
+function M.unknown_keys(user_config)
+  local problems = {}
+  local function walk(user, defaults, prefix)
+    for key, value in pairs(user) do
+      local path = prefix .. tostring(key)
+      if RETIRED[path] then
+        problems[#problems + 1] = path .. ': ' .. RETIRED[path]
+      elseif type(defaults) ~= 'table' or defaults[key] == nil then
+        problems[#problems + 1] = path .. ': unknown option'
+      elseif type(value) == 'table' and type(defaults[key]) == 'table' and not (prefix == '' and FREE_FORM[key])
+        and not vim.islist(value) then
+        walk(value, defaults[key], path .. '.')
+      end
+    end
+  end
+  if type(user_config) == 'table' then walk(user_config, M.defaults(), '') end
+  table.sort(problems)
+  return problems
 end
 
 ---Get a configuration value

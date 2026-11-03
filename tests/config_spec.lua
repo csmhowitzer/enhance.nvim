@@ -115,3 +115,31 @@ describe("enhance.config", function()
   end)
 end)
 
+
+describe('unknown setup options', function()
+  local config = require('enhance.config')
+  it('names typos and removed options, not free-form tables', function()
+    assert.same({
+      'keymaps.prefx: unknown option',
+      'keymaps.save_query: no longer used (:w in a query buffer always saves it)',
+      'max_row: unknown option',
+      'ui.show_query_tim: unknown option',
+    }, config.unknown_keys({
+      max_row = 5, keymaps = { prefx = '<leader>o', save_query = ':w' }, ui = { show_query_tim = false },
+      highlights = { MyOwnGroup = { fg = '#ffffff' } }, connections = { { name = 'x', type = 'sqlite', path = 'p' } },
+      max_rows = 5,
+    }))
+    assert.same({}, config.unknown_keys({ ui = { dashboard = { card_border = 'X' } }, status_line = { position = 'top' } }))
+  end)
+
+  it('setup warns once with the list and still applies the rest', function()
+    local saved, notes = vim.notify, {}
+    vim.notify = function(msg, level) notes[#notes + 1] = { msg, level } end
+    require('enhance').setup({ enabled = false, max_row = 5, max_rows = 7 })
+    vim.notify = saved
+    assert.equals(1, #notes)
+    assert.equals(vim.log.levels.WARN, notes[1][2])
+    assert.matches('max_row: unknown option', notes[1][1], 1, true)
+    assert.equals(7, require('enhance').get_config().max_rows)
+  end)
+end)

@@ -28,6 +28,10 @@ function M.setup(opts)
   -- Merge user config with defaults
   if opts ~= nil and type(opts) ~= 'table' then error('Enhance setup options must be a table', 2) end
   local config = require('enhance.config')
+  local unknown = config.unknown_keys(opts)
+  if #unknown > 0 then
+    vim.notify('Enhance: ignored setup options:\n  ' .. table.concat(unknown, '\n  '), vim.log.levels.WARN)
+  end
   local candidate = config.merge(opts)
   local valid, err = config.validate_config(candidate)
   if not valid then error('Invalid Enhance configuration: ' .. err, 2) end

@@ -59,6 +59,7 @@ function M.defaults()
     tmp_retention_days = 14,
     explorer_source = "catalog", -- the explorer tree, dashboards and object scripts: "catalog" (the helper, no CLI) or "cli" (sqlcmd/mysql/psql; for comparing, to be removed)
     completion = "bod", -- "bod": enhance.bod ([EB], from the catalog via the helper); "dadbod": vim-dadbod-completion; false: none
+    max_rows = 10000, -- rows kept per result set (the rest are counted, not shown; R in results shows all); false: no cap
     cancel_grace_seconds = 5, -- a cancelled query's helper gets this long to stop it on the server before it's killed
     -- Replace any Enhance* highlight group, e.g. { EnhanceNull = { fg = '#f9e2af' } }. The defaults borrow
     -- the colour scheme's colours and follow it when it changes (README: Highlight groups).
@@ -420,6 +421,11 @@ function M.validate_config(config)
   if config.completion ~= nil and config.completion ~= 'bod' and config.completion ~= 'dadbod'
     and config.completion ~= false then
     return false, 'completion must be "bod", "dadbod" or false'
+  end
+  local max_rows = config.max_rows
+  if max_rows ~= nil and max_rows ~= false
+    and (type(max_rows) ~= 'number' or max_rows ~= math.floor(max_rows) or max_rows < 1 or max_rows > 10000000) then
+    return false, 'max_rows must be a whole number from 1 to 10,000,000, or false'
   end
   local grace = config.cancel_grace_seconds
   if grace ~= nil and (type(grace) ~= 'number' or grace < 0 or grace > 60) then

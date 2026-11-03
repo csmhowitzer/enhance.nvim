@@ -51,6 +51,15 @@ local function generate_status_line(metadata)
     -- Single statement
     table.insert(parts, { text = "Rows: ", type = "label" })
     table.insert(parts, { text = metadata.row_count and format_number(metadata.row_count) or "N/A", type = "value" })
+    if metadata.truncated and metadata.total_rows then
+      table.insert(parts, { text = " of ", type = "label" })
+      table.insert(parts, { text = format_number(metadata.total_rows), type = "value" })
+    end
+    table.insert(parts, { text = " | ", type = "label" })
+  end
+  -- max_rows left rows out: say so, and how to get them
+  if metadata.truncated then
+    table.insert(parts, { text = ("capped at %s · R: all rows"):format(format_number(metadata.max_rows or 0)), type = "timestamp" })
     table.insert(parts, { text = " | ", type = "label" })
   end
 
@@ -712,6 +721,16 @@ function M.setup_keymaps(bufnr)
     end
     executor.execute(run.connection, run.query, query_bufnr)
   end, { buffer = bufnr, desc = "Re-run the query" })
+
+  vim.keymap.set('n', 'R', function()
+    local executor = require('enhance.executor')
+    local query_bufnr = result_state.get(bufnr, 'enhance_query_bufnr')
+    local run = query_bufnr and executor.last_run[query_bufnr]
+    if not run or not vim.api.nvim_buf_is_valid(query_bufnr) then
+      return vim.notify('Nothing to re-run: the query buffer is gone', vim.log.levels.WARN)
+    end
+    executor.execute(run.connection, run.query, query_bufnr, { max_rows = false })
+  end, { buffer = bufnr, nowait = true, desc = "Re-run the query with every row (no max_rows cap)" })
 
   vim.keymap.set('n', '<C-c>', function()
     require('enhance.executor').cancel_query(result_state.get(bufnr, 'enhance_query_bufnr'))

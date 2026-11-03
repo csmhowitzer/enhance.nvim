@@ -12,6 +12,7 @@ local M = {}
 ---@field schedule fun(callback: function)
 ---@field after fun(ms: integer, callback: function): function Run once after ms; returns a stop function
 ---@field grace_ms fun(): integer How long a cancelled helper gets to stop the query before it's killed
+---@field features (fun(path: string): table<string, boolean>)? The helper's optional request fields (--version)
 
 ---@class EnhanceHelperOperation
 ---@field callback EnhanceHelperCallback
@@ -101,9 +102,9 @@ function Runner:run(connection, query, callback, opts)
   db = ({ mssql = 'sqlserver', mariadb = 'mysql', postgres = 'postgresql' })[db] or db
   local label = ({ sqlserver = 'SQL Server', mysql = 'MySQL', postgresql = 'PostgreSQL' })[db] or 'Database'
   operation.label = label
+  opts = vim.deepcopy(opts or {})
   local body, request_error = adapter.encode_request(connection, query, opts)
   if not body then fail(request_error); return end
-  opts = opts or {}
   local timeout = opts.process_timeout_ms
   if timeout == nil then
     timeout = require('enhance.db.query_timeout').process_ms(opts)
@@ -114,6 +115,12 @@ function Runner:run(connection, query, callback, opts)
   local resolved, path = pcall(self.deps.resolve, db)
   if not resolved or type(path) ~= 'string' or path == '' then
     fail(label .. ' helper unavailable; rebuild enhance.nvim in lazy.nvim'); return
+  end
+  -- a helper without "maxRows" in --version gets no cap in the request (it would reject the field); the
+  -- rows are cut after decoding instead
+  if opts.max_rows and not (self.deps.features and self.deps.features(path) or {}).maxRows then
+    operation.cap, opts.max_rows = opts.max_rows, nil
+    body = adapter.encode_request(connection, query, opts)
   end
   -- Enhance's own deadline (not vim.system's, which sends SIGTERM): stopped like a cancel
   local stop_deadline
@@ -135,6 +142,7 @@ function Runner:run(connection, query, callback, opts)
       operation.error = label .. ' helper terminated unexpectedly'
     else
       operation.response, operation.error = adapter.decode_response(output.stdout, output.code, db)
+      if operation.cap and operation.response then M._cap(operation.response, operation.cap) end
     end
     deliver(self, operation)
   end)
@@ -153,6 +161,40 @@ end
 ---@return EnhanceHelperRunner
 local function new(deps)
   return setmetatable({ deps = deps }, Runner)
+end
+
+---Keep at most `cap` rows per result set (for helpers that can't do it themselves), noting the total
+---@param response EnhanceHelperDecodedResponse
+---@param cap integer
+function M._cap(response, cap)
+  local parsed = response.parsed_result
+  for _, set in ipairs(parsed and (parsed.multiple_results and parsed.result_sets or { parsed }) or {}) do
+    local rows = set.rows or {}
+    if #rows > cap then
+      set.total_rows, set.truncated = #rows, true
+      for i = #rows, cap + 1, -1 do rows[i] = nil end
+    end
+  end
+end
+
+---What a helper binary supports, from its --version (asked once per binary)
+---@type table<string, table<string, boolean>>
+local features_of = {}
+
+---@param path string
+---@return table<string, boolean>
+local function features(path)
+  if features_of[path] then return features_of[path] end
+  local found = {}
+  local ok, result = pcall(function() return vim.system({ path, '--version' }, { text = true }):wait(5000) end)
+  if ok and result and result.code == 0 then
+    local decoded, value = pcall(vim.json.decode, result.stdout or '')
+    for _, name in ipairs(decoded and type(value) == 'table' and type(value.features) == 'table' and value.features or {}) do
+      found[name] = true
+    end
+  end
+  features_of[path] = found
+  return found
 end
 
 ---Run `callback` once after `ms` (on libuv's loop); returns a function that stops it
@@ -188,6 +230,7 @@ function M.new()
     schedule = vim.schedule,
     after = after,
     grace_ms = grace_ms,
+    features = features,
   })
 end
 

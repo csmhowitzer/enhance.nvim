@@ -95,7 +95,8 @@ function M.encode_request(connection, query, opts)
     or (user ~= nil and not nonblank(user))
     or (connection.password ~= nil and (type(connection.password) ~= 'string' or user == nil))
     or (connection.trust_server_certificate ~= nil and type(connection.trust_server_certificate) ~= 'boolean')
-    or not integer(connect_timeout, 1, 300) or not integer(command_timeout, 1, 86400) then
+    or not integer(connect_timeout, 1, 300) or not integer(command_timeout, 1, 86400)
+    or (opts.max_rows ~= nil and not integer(opts.max_rows, 1, 10000000)) then
     return nil, invalid
   end
   if connection.port ~= nil and not integer(connection.port, 1, 65535) then return nil, invalid end
@@ -118,6 +119,8 @@ function M.encode_request(connection, query, opts)
       connectTimeoutSeconds = connect_timeout,
     },
   }
+  -- only sent to a helper that lists "maxRows" in --version (older helpers reject unknown fields)
+  if opts.max_rows then request.maxRows = opts.max_rows end
   if db ~= 'sqlserver' then
     request.dbType = db
     request.connection.port = connection.port
@@ -166,6 +169,9 @@ local function result_sets(values, db)
     sets[#sets + 1] = {
       headers = headers, column_types = types, column_formats = has_formats and formats or nil, rows = value.rows,
       metadata = { db_type = db, transport = 'helper', protocol = 1 },
+      -- maxRows: rows past the cap were counted, not sent
+      truncated = value.truncated == true or nil,
+      total_rows = type(value.rowCount) == 'number' and value.rowCount or nil,
     }
   end
   return sets

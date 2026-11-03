@@ -142,11 +142,12 @@ M._new_probe_runner = function() return require('enhance.helper_runner').new() e
 ---@param connection table Database connection
 ---@param query string SQL query to execute
 ---@param query_bufnr number? Optional query buffer number (for associating results)
----The last query run from each query buffer, so its results can be re-run (r in results)
+---The last query run from each query buffer, so its results can be re-run (r in results, R uncapped)
 ---@type table<integer, { connection: table, query: string }>
 M.last_run = {}
 
-function M.execute(connection, query, query_bufnr)
+---@param opts { max_rows: integer|false? }? max_rows overrides the max_rows option (false: every row)
+function M.execute(connection, query, query_bufnr, opts)
   local db_type = connection.type:lower():gsub("[%s%-_]", "")
   if query_bufnr then M.last_run[query_bufnr] = { connection = connection, query = query } end
   require("enhance.progress").start(query_bufnr, connection.name) -- "Running on … 1.2s" until results show
@@ -154,11 +155,11 @@ function M.execute(connection, query, query_bufnr)
   if db_type == "sqlite" then
     M.execute_sqlite(connection, query, query_bufnr)
   elseif db_type == "sqlserver" or db_type == "mssql" then
-    M.execute_sqlserver(connection, query, query_bufnr)
+    M.execute_sqlserver(connection, query, query_bufnr, opts)
   elseif db_type == "mysql" or db_type == "mariadb" then
-    M.execute_mysql(connection, query, query_bufnr)
+    M.execute_mysql(connection, query, query_bufnr, opts)
   elseif db_type == "postgres" or db_type == "postgresql" then
-    M.execute_postgres(connection, query, query_bufnr)
+    M.execute_postgres(connection, query, query_bufnr, opts)
   else
     vim.notify("Database type '" .. connection.type .. "' not yet supported", vim.log.levels.ERROR)
   end
@@ -634,8 +635,17 @@ end
 ---@param connection table SQL Server connection
 ---@param query string SQL query
 ---@param query_bufnr number? Optional query buffer number
-local function execute_helper(connection, query, query_bufnr)
+---@param opts { max_rows: integer|false? }?
+local function execute_helper(connection, query, query_bufnr, opts)
   if query_bufnr and not vim.api.nvim_buf_is_valid(query_bufnr) then return end
+  -- max_rows: the option (default 10,000), or this run's override (R in results: false, every row)
+  local cap = opts and opts.max_rows
+  if cap == nil then
+    local ok, enhance = pcall(require, 'enhance')
+    local config = ok and type(enhance.get_config) == 'function' and enhance.get_config() or nil
+    cap = type(config) == 'table' and config.max_rows
+    if cap == nil then cap = 10000 end
+  end
   local key = query_bufnr or 0
   local state = sqlserver_queries[key]
   if not state then
@@ -666,7 +676,13 @@ local function execute_helper(connection, query, query_bufnr)
       metadata.affected_rows = response.affected_rows
       local parsed = response.parsed_result
       local sets = parsed.multiple_results and parsed.result_sets or { parsed }
-      for _, result in ipairs(sets) do metadata.row_count = metadata.row_count + #result.rows end
+      for _, result in ipairs(sets) do
+        metadata.row_count = metadata.row_count + #result.rows
+        -- rows past max_rows were left out: the status line says how many there were
+        metadata.total_rows = (metadata.total_rows or 0) + (result.total_rows or #result.rows)
+        if result.truncated then metadata.truncated = true end
+      end
+      if metadata.truncated then metadata.max_rows = cap end
       lines, metadata.result_rows = require('enhance.formatter').format(parsed)
       if response.affected_rows ~= vim.NIL then
         lines[#lines + 1] = 'Rows affected: ' .. tostring(response.affected_rows)
@@ -701,7 +717,7 @@ local function execute_helper(connection, query, query_bufnr)
       local explorer = require('enhance.explorer')
       if explorer.is_open() then explorer.refresh() end
     end
-  end)
+  end, { max_rows = cap or nil })
 end
 
 M.execute_sqlserver = execute_helper

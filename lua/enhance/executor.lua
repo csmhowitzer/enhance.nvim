@@ -98,37 +98,45 @@ function M.test_connection(connection)
   return false, "Unsupported database type: " .. connection.type
 end
 
----Probe a connection without blocking interactive workspace navigation.
+---Probe a connection without blocking interactive workspace navigation. SQL Server, MySQL and PostgreSQL
+---go through the helper (SELECT 1 with the same driver, login and certificate rules as queries; the password
+---over stdin; no sqlcmd/mysql/psql needed); SQLite through sqlite3.
 ---@param connection table
 ---@param callback fun(success: boolean, error_msg: string?)
----@return table? process
+---@return { kill: fun(self) }? process Stops the probe
 function M.test_connection_async(connection, callback)
   local db_type = connection.type:lower():gsub('[%s%-_]', '')
-  local adapter, cmd, label
   if db_type == 'sqlite' then
     local path = vim.fn.expand(connection.path)
     if vim.fn.filereadable(path) ~= 1 then
       vim.schedule(function() callback(false, 'Database file not found: ' .. path) end)
       return nil
     end
-    cmd, label = { 'sqlite3', path, 'SELECT 1;' }, 'SQLite'
-  elseif db_type == 'sqlserver' or db_type == 'mssql' then
-    adapter, label = sqlserver_adapter, 'SQL Server'
-    cmd = adapter.build_cmd(connection, { query = 'SELECT 1;', format = false, no_headers = true })
-  elseif db_type == 'mysql' or db_type == 'mariadb' then
-    adapter, label = mysql_adapter, 'MySQL'
-    cmd = adapter.build_cmd(connection, { query = 'SELECT 1;' })
-  elseif db_type == 'postgres' or db_type == 'postgresql' then
-    adapter, label = postgres_adapter, 'PostgreSQL'
-    cmd = adapter.build_cmd(connection, { query = 'SELECT 1;' })
-  else
+    return require('enhance.db.cli_credentials').system_async({ 'sqlite3', path, 'SELECT 1;' }, connection, db_type,
+      function(output, code)
+        if code == 0 then callback(true) else callback(false, 'Failed to connect to SQLite: ' .. output) end
+      end)
+  end
+  local label = ({ sqlserver = 'SQL Server', mssql = 'SQL Server', mysql = 'MySQL', mariadb = 'MySQL',
+    postgres = 'PostgreSQL', postgresql = 'PostgreSQL' })[db_type]
+  if not label then
     vim.schedule(function() callback(false, 'Unsupported database type: ' .. connection.type) end)
     return nil
   end
-  return require('enhance.db.cli_credentials').system_async(cmd, connection, db_type, function(output, code)
-    if code == 0 then callback(true) else callback(false, 'Failed to connect to ' .. label .. ': ' .. output) end
-  end)
+  local runner = M._new_probe_runner()
+  runner:run(connection, 'SELECT 1', function(response, err)
+    if err then return callback(false, 'Failed to connect to ' .. label .. ': ' .. err) end
+    if not response.ok then
+      local first = response.errors and response.errors[1]
+      return callback(false, 'Failed to connect to ' .. label .. ': '
+        .. (first and first.message or 'the connection was refused'))
+    end
+    callback(true)
+  end, { command_timeout_seconds = 15 })
+  return { kill = function() runner:cancel() end }
 end
+
+M._new_probe_runner = function() return require('enhance.helper_runner').new() end
 
 ---Execute a query against a database connection
 ---@param connection table Database connection

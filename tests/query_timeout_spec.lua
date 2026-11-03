@@ -29,23 +29,43 @@ describe('synchronous structured query timeout', function()
 end)
 
 describe('interactive connection probes', function()
-  it('starts a network probe asynchronously and reports CLI errors', function()
-    local cli = require('enhance.db.cli_credentials')
-    local old_async, pending, result = cli.system_async, nil, nil
-    cli.system_async = function(cmd, _, _, callback)
-      assert.matches('SELECT 1;', table.concat(cmd, ' '), 1, true)
-      pending = callback
+  local executor = require('enhance.executor')
+  local saved, runs, cancels
+
+  before_each(function()
+    saved, runs, cancels = executor._new_probe_runner, {}, 0
+    executor._new_probe_runner = function()
+      return { run = function(_, conn, query, callback, opts) runs[#runs + 1] = { conn, query, callback, opts } end,
+        cancel = function() cancels = cancels + 1 end }
     end
-    local ok, err = pcall(function()
-      require('enhance.executor').test_connection_async({ type = 'mysql', host = 'local', database = 'demo' },
-        function(success, message) result = { success, message } end)
-      assert.is_nil(result)
-      pending('CLI unavailable', -1)
-      assert.is_false(result[1])
-      assert.matches('CLI unavailable', result[2], 1, true)
-    end)
+  end)
+  after_each(function() executor._new_probe_runner = saved end)
+
+  it('probes SQL Server, MySQL and PostgreSQL through the helper, never a CLI', function()
+    local cli = require('enhance.db.cli_credentials')
+    local old_async = cli.system_async
+    cli.system_async = function() error('network probes must not run sqlcmd/mysql/psql') end
+    local results = {}
+    for _, t in ipairs({ 'sqlserver', 'mysql', 'postgres' }) do
+      executor.test_connection_async({ type = t, host = 'local', database = 'demo', password = 'pw' },
+        function(success, message) results[#results + 1] = { success, message } end)
+    end
     cli.system_async = old_async
-    if not ok then error(err) end
+    assert.equals(3, #runs)
+    assert.equals('SELECT 1', runs[1][2])
+    assert.equals('pw', runs[1][1].password, 'the password travels with the connection (helper stdin)')
+    runs[1][3]({ ok = true, errors = {} }, nil)
+    runs[2][3](nil, 'MySQL helper timed out')
+    runs[3][3]({ ok = false, errors = { { kind = 'sql_error', message = 'password authentication failed' } } }, nil)
+    assert.same({ true }, results[1])
+    assert.same({ false, 'Failed to connect to MySQL: MySQL helper timed out' }, results[2])
+    assert.same({ false, 'Failed to connect to PostgreSQL: password authentication failed' }, results[3])
+  end)
+
+  it('returns a handle that stops the probe', function()
+    local handle = executor.test_connection_async({ type = 'sqlserver', server = 'h', database = 'd' }, function() end)
+    handle:kill(9)
+    assert.equals(1, cancels)
   end)
 end)
 

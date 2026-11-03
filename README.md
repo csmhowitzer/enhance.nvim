@@ -28,7 +28,7 @@ A pure Lua database interface for Neovim with intelligent result formatting and 
 
 ### CLI Tools
 
-SQLite queries use its CLI. SQL Server/MySQL/PostgreSQL queries use structured helpers, but their CLIs remain required for connection probes, completion, and explorer metadata. Install the tools for your databases:
+SQLite uses its CLI. SQL Server/MySQL/PostgreSQL connect, run queries and complete (enhance.bod) through structured helpers; their CLIs are still used for the explorer's tree and dashboards. Install the tools for your databases:
 
 | Database | CLI Tool |
 |----------|----------|
@@ -128,7 +128,7 @@ return {
 
 ### Structured Query Helpers
 
-- SQL Server and MySQL/MariaDB queries use a self-contained .NET helper; PostgreSQL uses a self-contained Go companion. There is no CLI-table/text fallback. **The pinned `helper-v1.1.1` public release currently supports Ubuntu 24.04 Linux x64/ARM64 only; public macOS and Windows helper assets are not available yet.** The existing CLIs remain required for connection probes, completion, and explorer/catalog operations; SQLite execution is unchanged.
+- SQL Server and MySQL/MariaDB queries use a self-contained .NET helper; PostgreSQL uses a self-contained Go companion. There is no CLI-table/text fallback. **The pinned `helper-v1.1.1` public release currently supports Ubuntu 24.04 Linux x64/ARM64 only; public macOS and Windows helper assets are not available yet.** The CLIs are still used for the explorer's tree and dashboards; connecting and completion no longer need them. SQLite execution is unchanged.
 - On supported Linux hosts, lazy.nvim automatically runs the plugin's `build.lua` during installation/update (including `:Lazy update`) to download and verify both helpers. No .NET/Go SDK or runtime installation, compilation, PATH change, or helper-path configuration is needed.
 - MySQL/PostgreSQL accept `ssl_mode`: `disable`, `prefer` (default, matching typical CLI behavior), `require`, `verify-ca`, or `verify-full`. `prefer` may connect without TLS and does not guarantee certificate validation; choose `verify-full` for authenticated TLS. PostgreSQL requires an explicit user/username; helper execution does not inherit PG environment/service/password files. Custom TLS certificate files and GSS authentication are not currently exposed by this helper configuration.
 - Helpers execute server SQL, not client scripting: SQLCMD GO/directives, mysql DELIMITER/source commands, psql backslash commands, and PostgreSQL COPY STDIN/STDOUT/replication streams are unsupported. Unsupported COPY responses fail explicitly rather than discarding data. A connection lasts for one execution; cross-execution transactions/session state are not supported.
@@ -233,9 +233,9 @@ enhance.nvim uses a standard database URL connection string and a name property 
 **Parameters:**
 - `user` - Username
 - `password` - Password
-- `TrustServerCertificate` - `yes` or `no` (default: `yes` for self-signed certs)
+- `TrustServerCertificate` - `yes` to skip certificate validation (needed for servers with a self-signed certificate); default: validated
 
-**Note:** Omit `user` and `password` for integrated authentication. The helper uses host authentication prerequisites; connection probes still use sqlcmd. TLS certificate validation is enabled unless `trust_server_certificate = true` is explicitly configured.
+**Note:** Omit `user` and `password` for integrated authentication (the helper uses the host's authentication prerequisites). Connecting, queries, completion and the explorer all follow one rule: the server's certificate is validated unless `TrustServerCertificate=yes` (or `trust_server_certificate = true`) is set. Connecting tests the connection through the helper, so no `sqlcmd`/`mysql`/`psql` is needed for it.
 
 #### MySQL
 

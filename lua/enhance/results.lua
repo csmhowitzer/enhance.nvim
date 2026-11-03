@@ -64,8 +64,13 @@ local function generate_status_line(metadata)
   end
 
   -- Common parts: execution time, connection, db type, timestamp
-  table.insert(parts, { text = string.format("%.2fms", metadata.execution_time), type = "value" })
-  table.insert(parts, { text = " | ", type = "label" })
+  local ok_config, enhance = pcall(require, "enhance")
+  local config = ok_config and type(enhance.get_config) == "function" and enhance.get_config() or nil
+  local show_time = not (type(config) == "table" and type(config.ui) == "table" and config.ui.show_query_time == false)
+  if show_time then -- ui.show_query_time = false leaves the time out
+    table.insert(parts, { text = string.format("%.2fms", metadata.execution_time), type = "value" })
+    table.insert(parts, { text = " | ", type = "label" })
+  end
   table.insert(parts, { text = metadata.connection_name, type = "connection" })
   table.insert(parts, { text = " | ", type = "label" })
   table.insert(parts, { text = metadata.db_type, type = "db_type" })
@@ -1660,5 +1665,7 @@ M._build_result_sections = build_result_sections
 M._apply_null_highlighting = M.apply_null_highlighting
 M._apply_json_highlighting = M.apply_json_highlighting
 M._apply_result_set_highlighting = M.apply_result_set_highlighting
+
+M._status_line = generate_status_line
 
 return M

@@ -94,3 +94,19 @@ describe('max_rows', function()
     assert.is_false((config.validate_config({ max_rows = 1.5 })))
   end)
 end)
+
+describe('ui.show_query_time', function()
+  it('false leaves the execution time out of the status line', function()
+    local enhance = require('enhance')
+    local saved = enhance.get_config
+    local function line(show)
+      enhance.get_config = function() return vim.tbl_deep_extend('force', saved() or {}, { ui = { show_query_time = show } }) end
+      local text = require('enhance.results')._status_line({ execution_time = 12.5, row_count = 1,
+        connection_name = 'Dev', db_type = 'sqlite', timestamp = '10:42:00' })[1]
+      enhance.get_config = saved
+      return text
+    end
+    assert.matches('12.50ms', line(true), 1, true)
+    assert.is_nil(line(false):find('ms', 1, true))
+  end)
+end)

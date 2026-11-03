@@ -1,6 +1,8 @@
 -- Pure protocol boundary used by the structured SQL Server query runner.
 local M = {}
 
+local LABELS = { sqlserver = 'SQL Server', mysql = 'MySQL', postgresql = 'PostgreSQL' }
+
 ---@class EnhanceHelperConnection
 ---@field server string? Preferred server address
 ---@field host string? Server alias
@@ -74,6 +76,9 @@ end
 function M.encode_request(connection, query, opts)
   local invalid = 'Invalid SQL Server helper request'
   if type(connection) ~= 'table' or not nonblank(query) then return nil, invalid end
+  local kind = type(connection.type) == 'string' and connection.type:lower():gsub('[%s%-_]', '') or 'sqlserver'
+  kind = ({ mssql = 'sqlserver', mariadb = 'mysql', postgres = 'postgresql' })[kind] or kind
+  if LABELS[kind] then invalid = 'Invalid ' .. LABELS[kind] .. ' helper request' end
   if opts ~= nil and type(opts) ~= 'table' then return nil, invalid end
   opts = opts or {}
   local db = connection.type or 'sqlserver'
@@ -186,14 +191,15 @@ end
 function M.decode_response(stdout, exit_code, db)
   db = db or 'sqlserver'
   if db ~= 'sqlserver' and db ~= 'mysql' and db ~= 'postgresql' then return nil, 'Invalid helper database type' end
-  local invalid = 'Invalid SQL Server helper response'
+  local invalid = 'Invalid ' .. LABELS[db] .. ' helper response'
   if type(stdout) ~= 'string' or (exit_code ~= 0 and exit_code ~= 1) then return nil, invalid end
   local ok, value = pcall(vim.json.decode, stdout, { luanil = { object = false, array = false } })
   if not ok or not object(value) or value.protocol ~= 1 or type(value.ok) ~= 'boolean'
     or exit_code ~= (value.ok and 0 or 1)
     or not diagnostics(value.messages, false) or not diagnostics(value.errors, true)
     or (value.ok and #value.errors ~= 0) or (not value.ok and #value.errors == 0)
-    or (value.affectedRows ~= vim.NIL and not integer(value.affectedRows, 0, 2147483647))
+    -- counts past 2^31 are real (big tables); JSON numbers are exact up to 2^53
+    or (value.affectedRows ~= vim.NIL and not integer(value.affectedRows, 0, 9007199254740991))
     or type(value.durationMs) ~= 'number' or value.durationMs < 0 or value.durationMs >= math.huge
     or value.durationMs ~= value.durationMs then return nil, invalid end
   local sets = result_sets(value.resultSets, db)

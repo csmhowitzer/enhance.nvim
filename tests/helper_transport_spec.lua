@@ -206,4 +206,15 @@ describe('structured SQL Server adapter boundary', function()
     package.loaded['enhance.parser'], package.loaded['enhance.helper_install'] = originals.parser, originals.installer
     assert.is_true(ok, tostring(err))
   end)
+
+  it('accepts affected-row counts past 2^31 and names MySQL/PostgreSQL in its errors', function()
+    local adapter = require('enhance.db.sqlserver_helper')
+    local body = vim.json.encode({ protocol = 1, ok = true, messages = {}, errors = {}, resultSets = {},
+      affectedRows = 3000000000, durationMs = 1 })
+    assert.equals(3000000000, adapter.decode_response(body, 0, 'sqlserver').affected_rows)
+    local _, err = adapter.decode_response('not json', 0, 'mysql')
+    assert.equals('Invalid MySQL helper response', err)
+    local _, request_err = adapter.encode_request({ type = 'postgres', host = 'h' }, 'SELECT 1')
+    assert.equals('Invalid PostgreSQL helper request', request_err)
+  end)
 end)

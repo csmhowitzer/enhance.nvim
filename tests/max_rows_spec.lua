@@ -110,3 +110,16 @@ describe('ui.show_query_time', function()
     assert.is_nil(line(false):find('ms', 1, true))
   end)
 end)
+
+describe('result row numbers', function()
+  it("don't restart on rows whose cells are all blank or dashes", function()
+    local lines = require('enhance.formatter').format({
+      headers = { 'a', 'b' },
+      rows = { { 'x', 'y' }, { '', '' }, { '-', '-' }, { 'z', 'w' } },
+    })
+    local mapping = require('enhance.results')._line_numbers(lines, { status_line = { enabled = false } })
+    local numbers = {}
+    for line = 1, #lines do if mapping[line] then numbers[#numbers + 1] = mapping[line] end end
+    assert.same({ 1, 2, 3, 4 }, numbers)
+  end)
+end)

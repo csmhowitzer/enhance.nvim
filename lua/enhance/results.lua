@@ -240,8 +240,9 @@ local function build_line_number_mapping(lines, config)
     -- Skip blank lines
     elseif line:match("^%s*$") then
       in_data_section = false
-    -- Detect separator line (all dashes, spaces, and pipes)
-    elseif line:match("^[-%s|]+$") then
+    -- The header separator (| --- | --- |): only before a table's data starts, so a data row of blank or "-"
+    -- cells doesn't restart the numbering
+    elseif not in_data_section and line:match("^[-%s|]+$") and line:find("---", 1, true) then
       in_data_section = true
       current_row = 0
     -- Data rows come after separator
@@ -1667,5 +1668,7 @@ M._apply_json_highlighting = M.apply_json_highlighting
 M._apply_result_set_highlighting = M.apply_result_set_highlighting
 
 M._status_line = generate_status_line
+
+M._line_numbers = build_line_number_mapping
 
 return M

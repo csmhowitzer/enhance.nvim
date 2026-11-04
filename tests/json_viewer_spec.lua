@@ -83,6 +83,70 @@ describe('enhance.json_viewer result rows', function()
   end)
 end)
 
+describe('json viewer navigation lands only on JSON', function()
+  local function title()
+    for _, win in ipairs(vim.api.nvim_tabpage_list_wins(0)) do
+      local cfg = vim.api.nvim_win_get_config(win)
+      if cfg.relative ~= '' and cfg.title then
+        return table.concat(vim.tbl_map(function(chunk) return chunk[1] end, cfg.title))
+      end
+    end
+  end
+
+  it('n/p skip NULL, empty and plain-text rows; gl/gh skip columns without JSON in this row', function()
+    local previous_buf = vim.api.nvim_get_current_buf()
+    local buf = vim.api.nvim_create_buf(false, true)
+    local viewer = require('enhance.json_viewer')
+    local lines, row_map = require('enhance.formatter').format({
+      headers = { 'payload', 'note', 'extra' },
+      rows = {
+        { '{"row":1}', 'plain', vim.NIL },
+        { vim.NIL, 'x', '{"e":2}' },
+        { '', 'y', vim.NIL },
+        { 'not json', 'z', vim.NIL },
+        { '{"row":5}', '{"n":5}', '{"e":5}' },
+      },
+      column_types = { 'nvarchar(max)', 'nvarchar(50)', 'nvarchar(max)' },
+    })
+    vim.api.nvim_win_set_buf(0, buf)
+    vim.bo[buf].filetype = 'enhance-results'
+    vim.api.nvim_buf_set_lines(buf, 0, -1, false, lines)
+    require('enhance.result_state').set(buf, 'enhance_result_rows', row_map)
+    vim.api.nvim_win_set_cursor(0, { 3, 2 })
+    local saved_echo, notes = vim.api.nvim_echo, {}
+    vim.api.nvim_echo = function(chunks) notes[#notes + 1] = chunks[1][1] end
+
+    viewer.show()
+    assert.matches('payload .*Row 1/5', title())
+    viewer.navigate_next()
+    assert.matches('payload .*Row 5/5', title(), 'rows 2-4 hold no JSON in this column')
+    viewer.navigate_next()
+    assert.matches('payload .*Row 1/5', title(), 'wraps around')
+    viewer.navigate_prev()
+    assert.matches('payload .*Row 5/5', title())
+    viewer.navigate_next_column()
+    assert.matches('note .*Row 5/5', title())
+    viewer.navigate_next_column()
+    assert.matches('extra .*Row 5/5', title())
+    viewer.navigate_next()
+    viewer.navigate_next()
+    assert.matches('extra .*Row 5/5', title(), 'row 2 then back to row 5')
+    viewer.navigate_prev_column()
+    viewer.navigate_prev_column()
+    viewer.navigate_next()
+    assert.matches('payload .*Row 1/5', title())
+    viewer.navigate_next_column()
+    assert.matches('payload .*Row 1/5', title(), 'row 1 has JSON only in payload: stays')
+    assert.equals('No other JSON in this row', notes[#notes])
+    assert.is_nil(table.concat(vim.api.nvim_buf_get_lines(vim.api.nvim_win_get_buf(vim.fn.win_getid()), 0, -1, false)):find('Not valid JSON'))
+
+    vim.api.nvim_echo = saved_echo
+    viewer.close()
+    vim.api.nvim_win_set_buf(0, previous_buf)
+    vim.api.nvim_buf_delete(buf, { force = true })
+  end)
+end)
+
 describe('json viewer size', function()
   it('fits small JSON instead of always opening 80x40', function()
     local viewer = require('enhance.json_viewer')

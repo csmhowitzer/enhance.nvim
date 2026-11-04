@@ -317,55 +317,40 @@ function M.close()
   end
 end
 
----Navigate to next row (same column)
-function M.navigate_next()
-  if not state.rows or not state.row_idx or not state.col_idx then
-    return
-  end
-
-  -- Move to next row (wrap around)
-  local next_row_idx = state.row_idx + 1
-  if next_row_idx > state.total_rows then
-    next_row_idx = 1  -- Wrap to first row
-  end
-
-  -- Load JSON from next row
-  local json_value = state.rows[next_row_idx][state.col_idx]
-  if json_value then
-    load_json_content(json_value, next_row_idx, state.total_rows)
-    state.row_idx = next_row_idx
-
-    -- Update window title (preserve center alignment)
-    if state.win and vim.api.nvim_win_is_valid(state.win) then
-      vim.api.nvim_win_set_config(state.win, { title = window_title(next_row_idx, state.total_rows), title_pos = "center" })
+---Move to the nearest other cell holding JSON: down/up the column (n/p) or along the row (gl/gh), wrapping
+---around and skipping NULLs, empty cells and plain text. Says so (and stays) when there's no other JSON.
+---@param drow integer 1/-1 for rows, 0 for columns
+---@param dcol integer 1/-1 for columns, 0 for rows
+local function step(drow, dcol)
+  if not state.rows or not state.row_idx or not state.col_idx then return end
+  local row_idx, col_idx = state.row_idx, state.col_idx
+  local width = #(state.rows[row_idx] or {})
+  local count = drow ~= 0 and state.total_rows or width
+  for _ = 1, count - 1 do
+    if drow ~= 0 then
+      row_idx = (row_idx - 1 + drow) % state.total_rows + 1
+    else
+      col_idx = (col_idx - 1 + dcol) % width + 1
+    end
+    local value = state.rows[row_idx] and state.rows[row_idx][col_idx]
+    if type(value) == 'string' and json_utils.is_json(value) then
+      load_json_content(value, row_idx, state.total_rows)
+      state.row_idx, state.col_idx = row_idx, col_idx
+      if state.win and vim.api.nvim_win_is_valid(state.win) then
+        vim.api.nvim_win_set_config(state.win, { title = window_title(row_idx, state.total_rows), title_pos = "center" })
+      end
+      return
     end
   end
+  -- a passing hint on the command line, not a notification (no history)
+  vim.api.nvim_echo({ { drow ~= 0 and 'No other JSON in this column' or 'No other JSON in this row' } }, false, {})
 end
 
----Navigate to previous row (same column)
-function M.navigate_prev()
-  if not state.rows or not state.row_idx or not state.col_idx then
-    return
-  end
+---Next row's JSON in this column (skipping rows without JSON there)
+function M.navigate_next() step(1, 0) end
 
-  -- Move to previous row (wrap around)
-  local prev_row_idx = state.row_idx - 1
-  if prev_row_idx < 1 then
-    prev_row_idx = state.total_rows  -- Wrap to last row
-  end
-
-  -- Load JSON from previous row
-  local json_value = state.rows[prev_row_idx][state.col_idx]
-  if json_value then
-    load_json_content(json_value, prev_row_idx, state.total_rows)
-    state.row_idx = prev_row_idx
-
-    -- Update window title (preserve center alignment)
-    if state.win and vim.api.nvim_win_is_valid(state.win) then
-      vim.api.nvim_win_set_config(state.win, { title = window_title(prev_row_idx, state.total_rows), title_pos = "center" })
-    end
-  end
-end
+---Previous row's JSON in this column
+function M.navigate_prev() step(-1, 0) end
 
 ---Main entry point: Show JSON viewer
 ---Tries to load cell under cursor if in results buffer, otherwise shows last content
@@ -446,111 +431,11 @@ function M.show()
   show_floating_window()
 end
 
----Navigate to next JSON column (same row)
-function M.navigate_next_column()
-  if not state.rows or not state.row_idx or not state.json_columns then
-    return
-  end
+---Next column holding JSON in this row
+function M.navigate_next_column() step(0, 1) end
 
-  -- Get list of JSON column indices (sorted)
-  local json_col_indices = {}
-  for col_idx, is_json in pairs(state.json_columns) do
-    if is_json then
-      table.insert(json_col_indices, col_idx)
-    end
-  end
-  table.sort(json_col_indices)
-
-  if #json_col_indices <= 1 then
-    return  -- Only one JSON column, nothing to navigate to
-  end
-
-  -- Find current position in the list
-  local current_pos = nil
-  for i, col_idx in ipairs(json_col_indices) do
-    if col_idx == state.col_idx then
-      current_pos = i
-      break
-    end
-  end
-
-  if not current_pos then
-    return
-  end
-
-  -- Move to next column (wrap around)
-  local next_pos = current_pos + 1
-  if next_pos > #json_col_indices then
-    next_pos = 1
-  end
-
-  local next_col_idx = json_col_indices[next_pos]
-
-  -- Load JSON from same row, different column
-  local json_value = state.rows[state.row_idx][next_col_idx]
-  if json_value then
-    load_json_content(json_value, state.row_idx, state.total_rows)
-    state.col_idx = next_col_idx
-
-    -- Update window title
-    if state.win and vim.api.nvim_win_is_valid(state.win) then
-      vim.api.nvim_win_set_config(state.win, { title = window_title(state.row_idx, state.total_rows), title_pos = "center" })
-    end
-  end
-end
-
----Navigate to previous JSON column (same row)
-function M.navigate_prev_column()
-  if not state.rows or not state.row_idx or not state.json_columns then
-    return
-  end
-
-  -- Get list of JSON column indices (sorted)
-  local json_col_indices = {}
-  for col_idx, is_json in pairs(state.json_columns) do
-    if is_json then
-      table.insert(json_col_indices, col_idx)
-    end
-  end
-  table.sort(json_col_indices)
-
-  if #json_col_indices <= 1 then
-    return  -- Only one JSON column, nothing to navigate to
-  end
-
-  -- Find current position in the list
-  local current_pos = nil
-  for i, col_idx in ipairs(json_col_indices) do
-    if col_idx == state.col_idx then
-      current_pos = i
-      break
-    end
-  end
-
-  if not current_pos then
-    return
-  end
-
-  -- Move to previous column (wrap around)
-  local prev_pos = current_pos - 1
-  if prev_pos < 1 then
-    prev_pos = #json_col_indices
-  end
-
-  local prev_col_idx = json_col_indices[prev_pos]
-
-  -- Load JSON from same row, different column
-  local json_value = state.rows[state.row_idx][prev_col_idx]
-  if json_value then
-    load_json_content(json_value, state.row_idx, state.total_rows)
-    state.col_idx = prev_col_idx
-
-    -- Update window title
-    if state.win and vim.api.nvim_win_is_valid(state.win) then
-      vim.api.nvim_win_set_config(state.win, { title = window_title(state.row_idx, state.total_rows), title_pos = "center" })
-    end
-  end
-end
+---Previous column holding JSON in this row
+function M.navigate_prev_column() step(0, -1) end
 
 -- Expose internal functions for testing
 M._get_current_cell_info = get_current_cell_info

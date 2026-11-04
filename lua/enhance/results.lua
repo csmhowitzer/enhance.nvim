@@ -748,6 +748,9 @@ function M.setup_keymaps(bufnr)
   -- :w (and :up, :wq) saves the query buffer: the results buffer writes through BufWriteCmd instead of a
   -- command-line abbreviation (which also rewrote "w" typed inside other commands)
   vim.bo[bufnr].buftype = 'acwrite'
+  -- an acwrite buffer counts as unsaved once it has text, which blocked :q/:qa (E37/E162); results are
+  -- read-only, so they're never "modified" (also reset before every quit, below)
+  vim.bo[bufnr].modified = false
   vim.api.nvim_create_autocmd('BufWriteCmd', {
     group = vim.api.nvim_create_augroup('EnhanceResultsWrite' .. bufnr, { clear = true }),
     buffer = bufnr,
@@ -1637,5 +1640,18 @@ M._apply_result_set_highlighting = M.apply_result_set_highlighting
 M._status_line = generate_status_line
 
 M._line_numbers = build_line_number_mapping
+
+
+-- Results buffers never hold unsaved changes: clear 'modified' before :q / :qa / :wqa decide what to keep
+vim.api.nvim_create_autocmd('QuitPre', {
+  group = vim.api.nvim_create_augroup('EnhanceResultsQuit', { clear = true }),
+  callback = function()
+    for _, buf in ipairs(vim.api.nvim_list_bufs()) do
+      if vim.api.nvim_buf_is_valid(buf) and vim.bo[buf].filetype == 'enhance-results' then
+        vim.bo[buf].modified = false
+      end
+    end
+  end,
+})
 
 return M

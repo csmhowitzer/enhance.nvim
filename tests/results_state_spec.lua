@@ -158,3 +158,20 @@ describe('results cursor line', function()
     vim.api.nvim_buf_delete(buf, { force = true })
   end)
 end)
+
+describe('quitting with results open', function()
+  it(':qa is not blocked by results buffers (they never hold unsaved changes)', function()
+    local results = require('enhance.results')
+    local buf = vim.api.nvim_create_buf(false, true)
+    vim.api.nvim_buf_set_name(buf, '[enhance-results] quit-spec')
+    vim.bo[buf].filetype = 'enhance-results'
+    results.setup_keymaps(buf)
+    assert.is_false(vim.bo[buf].modified)
+    vim.bo[buf].modifiable = true
+    vim.api.nvim_buf_set_lines(buf, 0, -1, false, { 'new rows' })
+    vim.bo[buf].modifiable = false
+    vim.api.nvim_exec_autocmds('QuitPre', {})
+    assert.is_false(vim.bo[buf].modified)
+    vim.api.nvim_buf_delete(buf, { force = true })
+  end)
+end)

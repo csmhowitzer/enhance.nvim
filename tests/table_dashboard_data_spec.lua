@@ -1,41 +1,36 @@
 describe('enhance SQL Server table dashboard catalog', function()
 
-  -- these tests fake sqlcmd: they cover explorer_source = "cli" (the helper path has its own spec)
-  local saved_config
-  before_each(function()
-    local enhance = require('enhance')
-    saved_config = enhance.get_config
-    enhance.get_config = function()
-      return vim.tbl_extend('force', saved_config() or {}, { explorer_source = 'cli' })
-    end
-  end)
-  after_each(function() require('enhance').get_config = saved_config end)
+  -- catalog queries go through the helper (enhance.db.helper_rows); answer with the lines the parsers read
   local data = require('enhance.table_dashboard_data')
-  local original_jobstart, original_readfile
+  local helper_rows = require('enhance.db.helper_rows')
+  local saved_lines, original_jobstart, original_readfile
   local conn = { type = 'sqlserver', server = 'local', database = 'demo' }
 
   before_each(function()
-    original_jobstart, original_readfile = vim.fn.jobstart, vim.fn.readfile
+    saved_lines, original_jobstart, original_readfile = helper_rows.lines, vim.fn.jobstart, vim.fn.readfile
+    vim.fn.jobstart = function() error('table dashboards must not start a CLI') end
   end)
-
   after_each(function()
-    vim.fn.jobstart, vim.fn.readfile = original_jobstart, original_readfile
+    helper_rows.lines, vim.fn.jobstart, vim.fn.readfile = saved_lines, original_jobstart, original_readfile
   end)
+  local function helper(answer)
+    helper_rows.lines = function(_, query, callback)
+      local lines = answer(query)
+      vim.schedule(function() callback(lines) end)
+    end
+  end
 
   it('generates a CREATE TABLE script with identity, defaults, and ordered primary key', function()
     local received
-    vim.fn.jobstart = function(cmd, opts)
-      local sql = cmd[#cmd]
+    helper(function(sql)
       assert.is_not_nil(sql:find("t.name = N'O''Brien'", 1, true))
       assert.is_not_nil(sql:find('sys.computed_columns', 1, true))
-      opts.on_stdout(nil, {
+      return {
         'dbo|O\'Brien|Id|int|4|10|0|0|1|1|1||',
         'dbo|O\'Brien|Name|nvarchar|240|0|0|1|||0|(N\'unknown\')|',
         '(2 rows affected)',
-      })
-      opts.on_exit(nil, 0)
-      return 1
-    end
+      }
+    end)
     data.fetch_create_script(conn, "O'Brien", function(script) received = script end)
     assert.is_true(vim.wait(200, function() return received ~= nil end, 10))
     assert.is_not_nil(received:find("CREATE TABLE [dbo].[O'Brien]", 1, true))
@@ -46,15 +41,12 @@ describe('enhance SQL Server table dashboard catalog', function()
 
   it('loads only catalog dependencies on the selected table', function()
     local received
-    vim.fn.jobstart = function(cmd, opts)
-      local sql = cmd[#cmd]
+    helper(function(sql)
       assert.is_not_nil(sql:find('sys.sql_expression_dependencies', 1, true))
       assert.is_not_nil(sql:find("SCHEMA_NAME(t.schema_id) = N'dbo'", 1, true))
       assert.is_not_nil(sql:find("t.name = N'Artists'", 1, true))
-      opts.on_stdout(nil, { 'View|dbo.ArtistView', 'Function|dbo.ArtistCount', '(2 rows affected)' })
-      opts.on_exit(nil, 0)
-      return 1
-    end
+      return { 'View|dbo.ArtistView', 'Function|dbo.ArtistCount', '(2 rows affected)' }
+    end)
     data.fetch_references(conn, 'dbo.Artists', function(refs) received = refs end)
     assert.is_true(vim.wait(200, function() return received ~= nil end, 10))
     assert.same({
@@ -65,14 +57,11 @@ describe('enhance SQL Server table dashboard catalog', function()
 
   it('resolves the explorer\'s quoted schema identity on table dashboards', function()
     local received
-    vim.fn.jobstart = function(cmd, opts)
-      local sql = cmd[#cmd]
+    helper(function(sql)
       assert.is_not_nil(sql:find("SCHEMA_NAME(t.schema_id) = N'a.b'", 1, true))
       assert.is_not_nil(sql:find("t.name = N'O''Brien'", 1, true))
-      opts.on_stdout(nil, {})
-      opts.on_exit(nil, 0)
-      return 1
-    end
+      return {}
+    end)
     data.fetch_references(conn, "[a.b].[O'Brien]", function(refs) received = refs end)
     assert.is_true(vim.wait(200, function() return received ~= nil end, 10))
   end)
@@ -90,12 +79,10 @@ describe('enhance SQL Server table dashboard catalog', function()
 
   it('fetches an object definition for opening, retaining its blank lines', function()
     local received
-    vim.fn.jobstart = function(cmd, opts)
-      assert.is_not_nil(cmd[#cmd]:find("OBJECT_ID(N'dbo.ArtistView')", 1, true))
-      opts.on_stdout(nil, { '', 'CREATE VIEW dbo.ArtistView AS', '', 'SELECT 1;', '(1 row affected)' })
-      opts.on_exit(nil, 0)
-      return 1
-    end
+    helper(function(query)
+      assert.is_not_nil(query:find("OBJECT_ID(N'dbo.ArtistView')", 1, true))
+      return { '', 'CREATE VIEW dbo.ArtistView AS', '', 'SELECT 1;' } -- one cell, split into its lines
+    end)
     data.fetch_definition(conn, 'dbo.ArtistView', function(definition) received = definition end)
     assert.is_true(vim.wait(200, function() return received ~= nil end, 10))
     assert.equals('CREATE VIEW dbo.ArtistView AS\n\nSELECT 1;', received)

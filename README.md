@@ -28,14 +28,8 @@ A pure Lua database interface for Neovim with intelligent result formatting and 
 
 ### CLI Tools
 
-SQLite uses its CLI (`sqlite3`). SQL Server/MySQL/PostgreSQL need no CLI: connecting, queries, completion (enhance.bod), the explorer tree, dashboards and object scripts all go through structured helpers. `sqlcmd`/`mysql`/`psql` are only used with `explorer_source = "cli"`. Install the tools for your databases:
-
-| Database | CLI Tool |
-|----------|----------|
-| **SQLite** | `sqlite3` |
-| **SQL Server** | `sqlcmd` |
-| **MySQL** | `mysql` |
-| **PostgreSQL** | `psql` |
+Only SQLite uses a CLI (`sqlite3`). SQL Server, MySQL and PostgreSQL need none: connecting, queries,
+completion (enhance.bod), the explorer tree, dashboards and object scripts all go through Enhance's helpers.
 
 **SQLite** — macOS:
 
@@ -48,42 +42,6 @@ Linux:
 ```sh
 apt install sqlite3
 ```
-
-**SQL Server** — macOS:
-
-```sh
-brew install sqlcmd
-```
-
-For Windows or Linux, see [Microsoft's sqlcmd installation guide](https://learn.microsoft.com/en-us/sql/tools/sqlcmd/sqlcmd-utility).
-
-**MySQL** — macOS:
-
-```sh
-brew install mysql-client
-```
-
-Linux:
-
-```sh
-apt install mysql-client
-```
-
-**PostgreSQL** — macOS:
-
-```sh
-brew install postgresql
-```
-
-Linux:
-
-```sh
-apt install postgresql-client
-```
-
-Install only the tools for databases you use.
-
-Run `:checkhealth enhance` to verify the helpers and `sqlite3` are installed
 
 ### Docker Connections
 
@@ -126,7 +84,7 @@ return {
 
 ### Structured Query Helpers
 
-- SQL Server and MySQL/MariaDB queries use a self-contained .NET helper; PostgreSQL uses a self-contained Go companion. There is no CLI-table/text fallback. **The pinned `helper-v1.1.1` public release currently supports Ubuntu 24.04 Linux x64/ARM64 only; public macOS and Windows helper assets are not available yet.** The CLIs (`sqlcmd`/`mysql`/`psql`) are no longer needed; they're only used with `explorer_source = "cli"`. SQLite execution is unchanged.
+- SQL Server and MySQL/MariaDB queries use a self-contained .NET helper; PostgreSQL uses a self-contained Go companion. There is no CLI-table/text fallback. **The pinned `helper-v1.1.1` public release currently supports Ubuntu 24.04 Linux x64/ARM64 only; public macOS and Windows helper assets are not available yet.** The CLIs (`sqlcmd`/`mysql`/`psql`) are not needed. SQLite execution is unchanged.
 - On supported Linux hosts, lazy.nvim automatically runs the plugin's `build.lua` during installation/update (including `:Lazy update`) to download and verify both helpers. No .NET/Go SDK or runtime installation, compilation, PATH change, or helper-path configuration is needed.
 - MySQL/PostgreSQL accept `ssl_mode`: `disable`, `prefer` (default, matching typical CLI behavior), `require`, `verify-ca`, or `verify-full`. `prefer` may connect without TLS and does not guarantee certificate validation; choose `verify-full` for authenticated TLS. PostgreSQL requires an explicit user/username; helper execution does not inherit PG environment/service/password files. Custom TLS certificate files and GSS authentication are not currently exposed by this helper configuration.
 - Helpers execute server SQL, not client scripting: SQLCMD GO/directives, mysql DELIMITER/source commands, psql backslash commands, and PostgreSQL COPY STDIN/STDOUT/replication streams are unsupported. Unsupported COPY responses fail explicitly rather than discarding data. A connection lasts for one execution; cross-execution transactions/session state are not supported.
@@ -188,7 +146,6 @@ require("enhance").setup({
 | `keymaps.execute_query` | string | `<F5>` | Keymap to execute query |
 | `syntax.tsql` | boolean | `true` | T-SQL colours for SQL Server query buffers and buffers attached through the API (DB pads), instead of treesitter's `sql` parser, which can't parse T-SQL |
 | `tmp_retention_days` | number \| false | `14` | Temporary query files (New Query, auto-saved on quit) untouched for this many days and not open are deleted when the workspace starts; saved queries are never touched. `false` keeps them all |
-| `explorer_source` | `"catalog"` \| `"cli"` | `"catalog"` | Where the explorer tree, dashboards and object scripts get their metadata: the helper (the tree from enhance.catalog, the same fetch completion uses; no `sqlcmd`/`mysql`/`psql`), or the CLIs as before. `"cli"` is for comparing and will be removed |
 | `completion` | `"bod"` \| `"dadbod"` \| false | `"bod"` | SQL completion in query buffers and attached buffers: enhance.bod (`[EB]`, see SQL completion), vim-dadbod-completion, or none |
 | `max_rows` | number \| false | `10000` | Rows kept per result set (every engine). A bigger result shows the first rows and says `Rows: 10,000 of 1,234,567 \| capped at 10,000 · R: all rows` in its status line; `R` in results re-runs it with every row. The helper still reads the rest (so later statements in a script run) but only counts them: memory, the transfer to Neovim and the display stay small. `false`: no cap |
 | `cancel_grace_seconds` | number | `5` | When you cancel a query (or it times out), the helper is asked to stop it on the server and gets this long to do so before it's killed. A killed helper only drops the connection, so a statement that returns nothing (a long `UPDATE`) may still finish; you're warned when that happens. `0` kills straight away |

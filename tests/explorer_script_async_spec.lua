@@ -1,16 +1,8 @@
 describe('explorer metadata script responsiveness', function()
 
-  -- these tests fake sqlcmd: they cover explorer_source = "cli" (the helper path has its own spec)
-  local saved_config
-  before_each(function()
-    local enhance = require('enhance')
-    saved_config = enhance.get_config
-    enhance.get_config = function()
-      return vim.tbl_extend('force', saved_config() or {}, { explorer_source = 'cli' })
-    end
-  end)
-  after_each(function() require('enhance').get_config = saved_config end)
-  local explorer, cli, connections, root, tab, old_stdpath, old_async, old_sync, old_notify
+  -- SQLite scripts run sqlite3 (cli_credentials); SQL Server/MySQL/PostgreSQL go through the helper
+  -- (helper_rows.text): both land in `pending`, answered with (output, exit code)
+  local explorer, cli, connections, root, tab, old_stdpath, old_async, old_sync, old_notify, old_text
   local pending, stopped, notifications
 
   before_each(function()
@@ -37,12 +29,21 @@ describe('explorer metadata script responsiveness', function()
       pending[#pending + 1] = { cmd = cmd, callback = callback }
       return { kill = function() stopped = stopped + 1 end }
     end
+    local helper_rows = require('enhance.db.helper_rows')
+    old_text = helper_rows.text
+    helper_rows.text = function(_, query, callback)
+      pending[#pending + 1] = { cmd = { 'helper', query }, callback = function(output, code)
+        callback(code == 0 and output ~= '' and output or nil)
+      end }
+      return { kill = function() stopped = stopped + 1 end }
+    end
     vim.cmd('tabnew')
     tab = vim.api.nvim_get_current_tabpage()
   end)
 
   after_each(function()
     cli.system_async, cli.system = old_async, old_sync
+    require('enhance.db.helper_rows').text = old_text
     if explorer.is_initialized() then explorer.stop() end
     if vim.api.nvim_tabpage_is_valid(tab) then
       vim.api.nvim_set_current_tabpage(tab)
@@ -77,7 +78,7 @@ describe('explorer metadata script responsiveness', function()
     return buf
   end
 
-  it('opens a CREATE template only after its CLI finishes, without blocking the editor', function()
+  it('opens a CREATE template only after its query finishes, without blocking the editor', function()
     local conn = { name = 'C08 SQLite', type = 'sqlite', path = 'test.db' }
     local buf = choose_action(conn, 'Tables', '󰓱', 'Artists', 'CREATE Table')
     assert.equals(1, #pending)

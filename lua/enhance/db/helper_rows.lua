@@ -1,15 +1,7 @@
 -- Metadata queries for the explorer's dashboards and object scripts through the helper (no sqlcmd/mysql/psql),
 -- handing back the shape their parsers read from the CLIs: rows as "a|b|c" lines, or text joined per engine.
--- explorer_source = "cli" keeps the CLI path (for comparing; to be removed).
 
 local M = {}
-
----@return boolean
-function M.enabled()
-  local ok, enhance = pcall(require, 'enhance')
-  local config = ok and type(enhance.get_config) == 'function' and enhance.get_config() or nil
-  return not (type(config) == 'table' and config.explorer_source == 'cli')
-end
 
 M._new_runner = function() return require('enhance.helper_runner').new() end
 

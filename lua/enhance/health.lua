@@ -77,30 +77,8 @@ function M.check()
     })
   end
 
-  if check_command("sqlcmd") then
-    vim.health.ok("sqlcmd found: " .. vim.fn.exepath("sqlcmd"))
-  else
-    vim.health.info("sqlcmd not found: SQL Server doesn't need it (only explorer_source = \"cli\" does)", {
-      "Install: brew install sqlcmd (macOS) or see Microsoft docs for Windows/Linux",
-    })
-  end
+  -- SQL Server, MySQL and PostgreSQL need no CLI: everything goes through the helper (below)
 
-  if check_command("mysql") then
-    vim.health.ok("mysql found: " .. vim.fn.exepath("mysql"))
-  else
-    vim.health.info("mysql not found: MySQL doesn't need it (only explorer_source = \"cli\" does)", {
-      "Install: brew install mysql-client (macOS) or apt install mysql-client (Linux)",
-    })
-  end
-
-  if check_command("psql") then
-    vim.health.ok("psql found: " .. vim.fn.exepath("psql"))
-  else
-    vim.health.info("psql not found: PostgreSQL doesn't need it (only explorer_source = \"cli\" does)", {
-      "Install: brew install postgresql (macOS) or apt install postgresql-client (Linux)",
-    })
-  end
-  
   -- Helper installation diagnostics (no downloads).
   vim.health.start('Structured Helper Packaging')
   check_helper()

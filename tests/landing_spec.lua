@@ -1,5 +1,5 @@
 describe('enhance landing page', function()
-  local original_get_config
+  local original_get_config, original_catalog_get
   local explorer
   local original_test_connection, original_test_connection_async
   local original_system, original_cli_system, original_pin_list, original_pin_toggle
@@ -29,6 +29,7 @@ describe('enhance landing page', function()
     if original_setreg then vim.fn.setreg = original_setreg; original_setreg = nil end
     require('enhance.executor').test_connection = original_test_connection
     require('enhance').get_config = original_get_config
+    if original_catalog_get then require('enhance.catalog').get = original_catalog_get; original_catalog_get = nil end
     require('enhance.executor').test_connection_async = original_test_connection_async
     vim.fn.system = original_system
     require('enhance.db.cli_credentials').system = original_cli_system
@@ -642,13 +643,14 @@ describe('enhance landing page', function()
 
   it('offers a Dashboard action under every SQL Server table', function()
     local conn = { name = 'Table dashboard menu', type = 'sqlserver', server = 'local', database = 'demo' }
-    -- fakes the CLI listing: explorer_source = "cli"
-    require('enhance').get_config = function()
-      return vim.tbl_extend('force', original_get_config() or {}, { explorer_source = 'cli' })
-    end
     require('enhance.connections').setup({ conn })
-    vim.fn.system = function() return 'Artists\nAlbums\n' end
-    require('enhance.db.cli_credentials').system = function() return 'Artists\nAlbums\n', 0 end
+    -- the tree's tables come from enhance.catalog
+    local catalog = require('enhance.catalog')
+    local set = function(rows) return { headers = {}, rows = rows } end
+    local cat = catalog._build({ set({ { 'dbo', 'Artists', 'BASE TABLE' }, { 'dbo', 'Albums', 'BASE TABLE' } }),
+      set({}), set({}), set({}), set({}) }, 'sqlserver', conn)
+    original_catalog_get = catalog.get
+    catalog.get = function() return cat end
     local data = require('enhance.dashboard_data')
     data.fetch_sqlserver_rows = function() end
     data.fetch_database_size = function() end
@@ -663,8 +665,8 @@ describe('enhance landing page', function()
       end
     end
     explorer._handle_enter(line_with('Tables (2)'))
-    for _, name in ipairs({ 'Artists', 'Albums' }) do
-      explorer._handle_enter(line_with('󰓫  ' .. name))
+    for _, name in ipairs({ '[dbo].[Artists]', '[dbo].[Albums]' }) do
+      explorer._handle_enter(line_with(name))
     end
     local dashboards = 0
     local _, rows = explorer._build_explorer_content()

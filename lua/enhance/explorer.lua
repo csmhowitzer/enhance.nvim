@@ -555,14 +555,6 @@ local function catalog_lookup(cache, key, cmd, connection, db_type, parse, async
 	return {}
 end
 
----Where the tree's lists come from: "catalog" (enhance.catalog through the helper; default) or "cli"
----@return string
-local function explorer_source()
-	local ok, enhance = pcall(require, "enhance")
-	local config = ok and type(enhance.get_config) == "function" and enhance.get_config() or nil
-	return type(config) == "table" and config.explorer_source or "catalog"
-end
-
 local catalog_waiters = {} -- callbacks waiting for a connection's catalog
 local catalog_failures = {} -- connections whose catalog failure was already reported
 vim.api.nvim_create_autocmd("User", {
@@ -582,15 +574,15 @@ vim.api.nvim_create_autocmd("User", {
 	end,
 })
 
----A tree list from enhance.catalog: nil when this connection's lists don't come from the catalog (SQLite, or
----explorer_source = "cli"); {} while it loads (the tree redraws when it's ready)
+---A tree list from enhance.catalog: nil when this connection's lists don't come from the catalog (SQLite); {}
+---while it loads (the tree redraws when it's ready)
 ---@param connection table
 ---@param kind "tables"|"views"|"procedures"|"functions"
 ---@param on_complete function?
 ---@return string[]?
 local function from_catalog(connection, kind, on_complete)
 	local catalog = require("enhance.catalog")
-	if explorer_source() ~= "catalog" or not catalog.supports(connection) then return nil end
+	if not catalog.supports(connection) then return nil end
 	local cat = catalog.get(connection)
 	if not cat then
 		local err = catalog.error(connection)
@@ -653,26 +645,21 @@ local function helper_lookup(cache, key, connection, query)
 	return {}
 end
 
----Fetch table names from database
+---Table names: from enhance.catalog (SQL Server, MySQL, PostgreSQL; through the helper), sqlite3 for SQLite
 ---@param connection table Database connection
 ---@param force_refresh boolean? Force refresh (skip cache)
 ---@return string[] tables List of table names
 local function fetch_tables(connection, force_refresh, async, on_complete)
 	local cache_key = "tables:" .. connection.name
-
-	-- Return cached if available (unless force_refresh is true)
 	if not force_refresh and table_cache[cache_key] then
 		return table_cache[cache_key]
 	end
-
-	local tables = {}
 	local listed = from_catalog(connection, "tables", on_complete)
 	if listed then
 		table_cache[cache_key] = #listed > 0 and listed or nil -- not cached while loading
 		return listed
 	end
 	local db_type = connection.type:lower():gsub("[%s%-_]", "")
-
 	if db_type == "sqlite" then
 		-- SQLite: Query sqlite_master
 		local db_path = vim.fn.expand(connection.path)
@@ -688,81 +675,8 @@ local function fetch_tables(connection, force_refresh, async, on_complete)
 			end
 			return items
 		end, async, on_complete)
-	elseif db_type == "sqlserver" or db_type == "mssql" then
-		-- SQL Server: Query INFORMATION_SCHEMA
-		local cmd = {
-			"sqlcmd",
-			"-S",
-			connection.server or connection.host,
-			"-d",
-			connection.database,
-			"-h",
-			"-1", -- Remove headers
-			"-W", -- Remove trailing spaces
-		}
-
-		if connection.user or connection.username then
-			table.insert(cmd, "-U")
-			table.insert(cmd, connection.user or connection.username)
-		else
-			table.insert(cmd, "-E") -- Windows authentication
-		end
-
-		-- Trust server certificate (for self-signed certs)
-		if connection.trust_server_certificate == true then -- one rule everywhere: check certificates unless told not to
-			table.insert(cmd, "-C")
-		end
-
-		table.insert(cmd, "-Q")
-		table.insert(
-			cmd,
-			"SELECT QUOTENAME(TABLE_SCHEMA) + '.' + QUOTENAME(TABLE_NAME) FROM INFORMATION_SCHEMA.TABLES WHERE TABLE_TYPE = 'BASE TABLE' ORDER BY TABLE_SCHEMA, TABLE_NAME;"
-		)
-
-		return catalog_lookup(table_cache, cache_key, cmd, connection, db_type, function(output)
-			local items = {}
-			for line in output:gmatch("[^\r\n]+") do
-				local trimmed = line:match("^%s*(.-)%s*$")
-				if trimmed ~= "" and not trimmed:match("^%(") then
-					table.insert(items, trimmed)
-				end
-			end
-			return items
-		end, async, on_complete)
-	elseif db_type == "mysql" or db_type == "mariadb" then
-		-- MySQL: SHOW TABLES
-		local cmd = require('enhance.db.mysql').build_cmd(connection,
-			{ query = "SHOW TABLES;", flags = { "-N", "-s" } })
-
-		return catalog_lookup(table_cache, cache_key, cmd, connection, db_type, function(output)
-			local items = {}
-			for line in output:gmatch("[^\r\n]+") do
-				if line ~= "" then
-					table.insert(items, require('enhance.db.object_identity').label(nil, line, db_type))
-				end
-			end
-			return items
-		end, async, on_complete)
-	elseif db_type == "postgres" or db_type == "postgresql" then
-		-- PostgreSQL: Query pg_tables
-		local cmd = require('enhance.db.postgres').build_cmd(connection,
-			{ query = [[SELECT '"' || replace(schemaname, '"', '""') || '"."' || replace(tablename, '"', '""') || '"' FROM pg_tables WHERE schemaname NOT IN ('pg_catalog', 'information_schema') AND schemaname NOT LIKE 'pg_toast%' ORDER BY schemaname, tablename;]],
-				flags = { "-t", "-A" } })
-
-		return catalog_lookup(table_cache, cache_key, cmd, connection, db_type, function(output)
-			local items = {}
-			for line in output:gmatch("[^\r\n]+") do
-				if line ~= "" then
-					table.insert(items, line)
-				end
-			end
-			return items
-		end, async, on_complete)
 	end
-
-	-- Cache the result
-	table_cache[cache_key] = tables
-	return tables
+	return {}
 end
 
 ---Get capability flags for a connection's database type
@@ -774,220 +688,61 @@ local function get_db_capabilities(connection)
 		or { views = false, procedures = false, functions = false, global_temp_tables = false }
 end
 
----Fetch views for a connection (SQL Server only for now)
+---Views from enhance.catalog (through the helper); none for SQLite
 ---@param connection table Database connection
 ---@param force_refresh boolean? Force cache refresh
----@return string[] views List of view names
+---@return string[]
 local function fetch_views(connection, force_refresh, async, on_complete)
 	local cache_key = "views:" .. connection.name
 	if not force_refresh and object_cache[cache_key] then
 		return object_cache[cache_key]
 	end
-
-	local views = {}
-	local listed = from_catalog(connection, "views", on_complete)
-	if listed then
-		object_cache[cache_key] = #listed > 0 and listed or nil -- not cached while loading
-		return listed
-	end
-	local db_type = connection.type:lower():gsub("[%s%-_]", "")
-
-	if db_type == "sqlserver" or db_type == "mssql" then
-		local cmd = {
-			"sqlcmd",
-			"-S", connection.server or connection.host,
-			"-d", connection.database,
-			"-h", "-1",
-			"-W",
-		}
-		if connection.user or connection.username then
-			table.insert(cmd, "-U")
-			table.insert(cmd, connection.user or connection.username)
-		else
-			table.insert(cmd, "-E")
-		end
-		if connection.trust_server_certificate == true then -- one rule everywhere: check certificates unless told not to
-			table.insert(cmd, "-C")
-		end
-		table.insert(cmd, "-Q")
-		table.insert(cmd, "SELECT QUOTENAME(TABLE_SCHEMA) + '.' + QUOTENAME(TABLE_NAME) FROM INFORMATION_SCHEMA.VIEWS ORDER BY TABLE_SCHEMA, TABLE_NAME;")
-		return catalog_lookup(object_cache, cache_key, cmd, connection, db_type, function(output)
-			local items = {}
-			for line in output:gmatch("[^\r\n]+") do
-				local trimmed = line:match("^%s*(.-)%s*$")
-				if trimmed ~= "" and not trimmed:match("^%(") then
-					table.insert(items, trimmed)
-				end
-			end
-			return items
-		end, async, on_complete)
-	end
-
-	object_cache[cache_key] = views
-	return views
+	local listed = from_catalog(connection, "views", on_complete) or {}
+	object_cache[cache_key] = #listed > 0 and listed or nil -- not cached while loading
+	return listed
 end
 
----Fetch stored procedures for a connection (SQL Server only for now)
+---Procedures from enhance.catalog (through the helper); none for SQLite
 ---@param connection table Database connection
 ---@param force_refresh boolean? Force cache refresh
----@return string[] procs List of procedure names
+---@return string[]
 local function fetch_procedures(connection, force_refresh, async)
 	local cache_key = "procedures:" .. connection.name
 	if not force_refresh and object_cache[cache_key] then
 		return object_cache[cache_key]
 	end
-
-	local procs = {}
-	local listed = from_catalog(connection, "procedures")
-	if listed then
-		object_cache[cache_key] = #listed > 0 and listed or nil -- not cached while loading
-		return listed
-	end
-	local db_type = connection.type:lower():gsub("[%s%-_]", "")
-
-	if db_type == "sqlserver" or db_type == "mssql" then
-		local cmd = {
-			"sqlcmd",
-			"-S", connection.server or connection.host,
-			"-d", connection.database,
-			"-h", "-1",
-			"-W",
-		}
-		if connection.user or connection.username then
-			table.insert(cmd, "-U")
-			table.insert(cmd, connection.user or connection.username)
-		else
-			table.insert(cmd, "-E")
-		end
-		if connection.trust_server_certificate == true then -- one rule everywhere: check certificates unless told not to
-			table.insert(cmd, "-C")
-		end
-		table.insert(cmd, "-Q")
-		table.insert(
-			cmd,
-			"SELECT QUOTENAME(ROUTINE_SCHEMA) + '.' + QUOTENAME(ROUTINE_NAME) FROM INFORMATION_SCHEMA.ROUTINES WHERE ROUTINE_TYPE = 'PROCEDURE' ORDER BY ROUTINE_SCHEMA, ROUTINE_NAME;"
-		)
-		return catalog_lookup(object_cache, cache_key, cmd, connection, db_type, function(output)
-			local items = {}
-			for line in output:gmatch("[^\r\n]+") do
-				local trimmed = line:match("^%s*(.-)%s*$")
-				if trimmed ~= "" and not trimmed:match("^%(") then
-					table.insert(items, trimmed)
-				end
-			end
-			return items
-		end, async)
-	end
-
-	object_cache[cache_key] = procs
-	return procs
+	local listed = from_catalog(connection, "procedures") or {}
+	object_cache[cache_key] = #listed > 0 and listed or nil -- not cached while loading
+	return listed
 end
 
----Fetch user-defined functions for a connection (SQL Server only for now)
+---Functions from enhance.catalog (through the helper); none for SQLite
 ---@param connection table Database connection
 ---@param force_refresh boolean? Force cache refresh
----@return string[] funcs List of function names
+---@return string[]
 local function fetch_functions(connection, force_refresh, async)
 	local cache_key = "functions:" .. connection.name
 	if not force_refresh and object_cache[cache_key] then
 		return object_cache[cache_key]
 	end
-
-	local funcs = {}
-	local listed = from_catalog(connection, "functions")
-	if listed then
-		object_cache[cache_key] = #listed > 0 and listed or nil -- not cached while loading
-		return listed
-	end
-	local db_type = connection.type:lower():gsub("[%s%-_]", "")
-
-	if db_type == "sqlserver" or db_type == "mssql" then
-		local cmd = {
-			"sqlcmd",
-			"-S", connection.server or connection.host,
-			"-d", connection.database,
-			"-h", "-1",
-			"-W",
-		}
-		if connection.user or connection.username then
-			table.insert(cmd, "-U")
-			table.insert(cmd, connection.user or connection.username)
-		else
-			table.insert(cmd, "-E")
-		end
-		if connection.trust_server_certificate == true then -- one rule everywhere: check certificates unless told not to
-			table.insert(cmd, "-C")
-		end
-		table.insert(cmd, "-Q")
-		table.insert(
-			cmd,
-			"SELECT QUOTENAME(ROUTINE_SCHEMA) + '.' + QUOTENAME(ROUTINE_NAME) FROM INFORMATION_SCHEMA.ROUTINES WHERE ROUTINE_TYPE = 'FUNCTION' ORDER BY ROUTINE_SCHEMA, ROUTINE_NAME;"
-		)
-		return catalog_lookup(object_cache, cache_key, cmd, connection, db_type, function(output)
-			local items = {}
-			for line in output:gmatch("[^\r\n]+") do
-				local trimmed = line:match("^%s*(.-)%s*$")
-				if trimmed ~= "" and not trimmed:match("^%(") then
-					table.insert(items, trimmed)
-				end
-			end
-			return items
-		end, async)
-	end
-
-	object_cache[cache_key] = funcs
-	return funcs
+	local listed = from_catalog(connection, "functions") or {}
+	object_cache[cache_key] = #listed > 0 and listed or nil -- not cached while loading
+	return listed
 end
 
----Fetch global temp tables (##) for a connection (SQL Server only)
+---SQL Server's global temp tables (##x), straight from the helper (not cached in the catalog: they come and go)
 ---@param connection table Database connection
 ---@param force_refresh boolean? Force cache refresh
----@return string[] temp_tables List of global temp table names
+---@return string[]
 local function fetch_temp_tables(connection, force_refresh, async)
 	local cache_key = "temp_tables:" .. connection.name
 	if not force_refresh and object_cache[cache_key] then
 		return object_cache[cache_key]
 	end
-
-	local temp_tables = {}
 	local db_type = connection.type:lower():gsub("[%s%-_]", "")
-
-	if (db_type == "sqlserver" or db_type == "mssql") and explorer_source() == "catalog" then
-		return helper_lookup(object_cache, cache_key, connection,
-			"SET NOCOUNT ON; SELECT name FROM tempdb.sys.tables WHERE name LIKE '##%' ORDER BY name;")
-	elseif db_type == "sqlserver" or db_type == "mssql" then
-		local cmd = {
-			"sqlcmd",
-			"-S", connection.server or connection.host,
-			"-d", connection.database,
-			"-h", "-1",
-			"-W",
-		}
-		if connection.user or connection.username then
-			table.insert(cmd, "-U")
-			table.insert(cmd, connection.user or connection.username)
-		else
-			table.insert(cmd, "-E")
-		end
-		if connection.trust_server_certificate == true then -- one rule everywhere: check certificates unless told not to
-			table.insert(cmd, "-C")
-		end
-		table.insert(cmd, "-Q")
-		table.insert(cmd, "SELECT name FROM tempdb.sys.tables WHERE name LIKE '##%' ORDER BY name;")
-		return catalog_lookup(object_cache, cache_key, cmd, connection, db_type, function(output)
-			local items = {}
-			for line in output:gmatch("[^\r\n]+") do
-				local trimmed = line:match("^%s*(.-)%s*$")
-				if trimmed ~= "" and not trimmed:match("^%(") then
-					table.insert(items, trimmed)
-				end
-			end
-			return items
-		end, async)
-	end
-
-	object_cache[cache_key] = temp_tables
-	return temp_tables
+	if db_type ~= "sqlserver" and db_type ~= "mssql" then return {} end
+	return helper_lookup(object_cache, cache_key, connection,
+		"SET NOCOUNT ON; SELECT name FROM tempdb.sys.tables WHERE name LIKE '##%' ORDER BY name;")
 end
 
 ---Get icon for database type
@@ -2497,9 +2252,12 @@ end
 ---@return string|table? Raw output in synchronous mode, or process handle in async mode
 local function execute_query_for_script(connection, query, callback)
 	local db_type = connection.type:lower():gsub("[%s%-_]", "")
-	local helper_rows = require("enhance.db.helper_rows")
-	if db_type ~= "sqlite" and require("enhance.catalog").supports(connection) and helper_rows.enabled() then
-		return helper_rows.text(connection, query, callback) -- through the helper: no sqlcmd/mysql/psql
+	if db_type ~= "sqlite" then
+		if not require("enhance.catalog").supports(connection) then
+			if callback then vim.schedule(function() callback(nil) end) end
+			return nil
+		end
+		return require("enhance.db.helper_rows").text(connection, query, callback) -- through the helper
 	end
 
 	-- Remove SQL comments (-- style) to avoid issues with command-line parsing
@@ -2514,41 +2272,6 @@ local function execute_query_for_script(connection, query, callback)
 			db_path,
 			clean_query,
 		}
-	elseif db_type == "sqlserver" or db_type == "mssql" then
-		cmd = {
-			"sqlcmd",
-			"-S",
-			connection.server or connection.host,
-			"-d",
-			connection.database,
-		}
-
-		if connection.user or connection.username then
-			table.insert(cmd, "-U")
-			table.insert(cmd, connection.user or connection.username)
-		else
-			table.insert(cmd, "-E")
-		end
-
-		-- Trust server certificate (for self-signed certs)
-		if connection.trust_server_certificate == true then -- one rule everywhere: check certificates unless told not to
-			table.insert(cmd, "-C")
-		end
-
-		-- -y 0: remove column width limit for varchar/nvarchar(max) (prevents truncation of object definitions)
-		table.insert(cmd, "-y")
-		table.insert(cmd, "0")
-		table.insert(cmd, "-Q")
-		table.insert(cmd, query)
-		table.insert(cmd, "-h")
-		table.insert(cmd, "-1")
-
-	elseif db_type == "mysql" or db_type == "mariadb" then
-		cmd = require('enhance.db.mysql').build_cmd(connection,
-			{ query = query, flags = { "-N", "-B" } })
-	elseif db_type == "postgres" or db_type == "postgresql" then
-		cmd = require('enhance.db.postgres').build_cmd(connection,
-			{ query = query, flags = { "-t", "-A" } })
 	end
 	if not cmd then
 		if callback then vim.schedule(function() callback(nil) end) end

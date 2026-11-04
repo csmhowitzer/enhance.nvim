@@ -56,7 +56,6 @@ function M.defaults()
     -- Temporary query files (New Query, auto-saved on quit) not modified for this many days and not open in a
     -- buffer are deleted when the workspace starts; saved queries are never touched. false = keep them all.
     tmp_retention_days = 14,
-    explorer_source = "catalog", -- the explorer tree, dashboards and object scripts: "catalog" (the helper, no CLI) or "cli" (sqlcmd/mysql/psql; for comparing, to be removed)
     completion = "bod", -- "bod": enhance.bod ([EB], from the catalog via the helper); "dadbod": vim-dadbod-completion; false: none
     max_rows = 10000, -- rows kept per result set (the rest are counted, not shown; R in results shows all); false: no cap
     cancel_grace_seconds = 5, -- a cancelled query's helper gets this long to stop it on the server before it's killed
@@ -419,9 +418,6 @@ function M.validate_config(config)
   if prefix ~= nil and prefix ~= false and type(prefix) ~= 'string' then
     return false, 'keymaps.prefix must be a string or false'
   end
-  if config.explorer_source ~= nil and config.explorer_source ~= 'catalog' and config.explorer_source ~= 'cli' then
-    return false, 'explorer_source must be "catalog" or "cli"'
-  end
   if config.completion ~= nil and config.completion ~= 'bod' and config.completion ~= 'dadbod'
     and config.completion ~= false then
     return false, 'completion must be "bod", "dadbod" or false'
@@ -497,6 +493,7 @@ local FREE_FORM = { highlights = true, connections = true, connections_file = tr
 -- options that were removed, and why
 local RETIRED = {
   ['keymaps.save_query'] = 'no longer used (:w in a query buffer always saves it)',
+  ['explorer_source'] = 'removed: the explorer, dashboards and scripts always go through the helper',
 }
 
 ---Option keys setup() doesn't know (typos, removed options), as "a.b" paths with a reason

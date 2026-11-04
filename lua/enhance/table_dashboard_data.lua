@@ -13,48 +13,8 @@ local function table_id(name)
     .. condition .. " ORDER BY CASE WHEN SCHEMA_NAME(t.schema_id) = 'dbo' THEN 0 ELSE 1 END, t.schema_id)"
 end
 
-local function run(connection, query, callback, definition)
-  local helper_rows = require('enhance.db.helper_rows')
-  if helper_rows.enabled() then -- through the helper: no sqlcmd
-    helper_rows.lines(connection, query, callback)
-    return
-  end
-  local adapter = require('enhance.db.sqlserver')
-  local cmd = adapter.build_cmd(connection, { query = query, no_headers = true, metadata = not definition })
-  table.insert(cmd, #cmd - 1, '-w')
-  table.insert(cmd, #cmd - 1, definition and '65535' or '4096')
-  local output, errors = {}, {}
-  local finished, timer = false, nil
-  local function finish(value)
-    if finished then return end
-    finished = true
-    if timer and not timer:is_closing() then timer:stop(); timer:close() end
-    vim.schedule(function() callback(value) end)
-  end
-  local job = vim.fn.jobstart(cmd, {
-    env = require('enhance.db.cli_credentials').env(connection, 'sqlserver'),
-    stdout_buffered = true,
-    on_stdout = function(_, lines)
-      for _, line in ipairs(lines or {}) do output[#output + 1] = line end
-    end,
-    on_stderr = function(_, lines)
-      for _, line in ipairs(lines or {}) do
-        if line ~= '' then errors[#errors + 1] = line end
-      end
-    end,
-    on_exit = function(_, code)
-      finish(code == 0 and #errors == 0 and not adapter.has_error(output) and output or nil)
-    end,
-  })
-  if job <= 0 then
-    finish(nil)
-  elseif not finished then
-    timer = vim.defer_fn(function()
-      if finished then return end
-      finish(nil)
-      vim.fn.jobstop(job)
-    end, 30000)
-  end
+local function run(connection, query, callback)
+  require('enhance.db.helper_rows').lines(connection, query, callback) -- through the helper
 end
 
 ---@param connection table

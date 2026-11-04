@@ -26,62 +26,13 @@ function M.parse_sqlserver_rows(lines)
 end
 
 ---Fetch the eight largest SQL Server tables using catalog row estimates.
----Calls back with nil if metadata is unavailable (permissions or CLI failure).
+---Calls back with nil if metadata is unavailable (permissions or a failed query). Through the helper.
 ---@param connection table
 ---@param callback fun(rows: table[]?)
 local function fetch_rows(connection, query, callback, parse)
-  local helper_rows = require('enhance.db.helper_rows')
-  if helper_rows.enabled() then -- through the helper: no sqlcmd
-    helper_rows.lines(connection, query, function(lines)
-      callback(lines and (parse or M.parse_sqlserver_rows)(lines) or nil)
-    end)
-    return
-  end
-  local adapter = require('enhance.db.sqlserver')
-  local cmd = adapter.build_cmd(connection, {
-    query = query, metadata = true, no_headers = true,
-  })
-  table.insert(cmd, #cmd - 1, '-w')
-  table.insert(cmd, #cmd - 1, '512')
-
-  local output, errors = {}, {}
-  local finished, timer = false, nil
-  local function finish(value)
-    if finished then return end
-    finished = true
-    if timer and not timer:is_closing() then timer:stop(); timer:close() end
-    vim.schedule(function() callback(value) end)
-  end
-  local job = vim.fn.jobstart(cmd, {
-    env = require('enhance.db.cli_credentials').env(connection, 'sqlserver'),
-    stdout_buffered = true,
-    on_stdout = function(_, lines)
-      for _, line in ipairs(lines or {}) do
-        if line ~= '' then output[#output + 1] = line end
-      end
-    end,
-    on_stderr = function(_, lines)
-      for _, line in ipairs(lines or {}) do
-        if line ~= '' then errors[#errors + 1] = line end
-      end
-    end,
-    on_exit = function(_, code)
-      if code ~= 0 or #errors > 0 or adapter.has_error(output) then
-        finish(nil)
-      else
-        finish((parse or M.parse_sqlserver_rows)(output))
-      end
-    end,
-  })
-  if job <= 0 then
-    finish(nil)
-  elseif not finished then
-    timer = vim.defer_fn(function()
-      if finished then return end
-      finish(nil)
-      vim.fn.jobstop(job)
-    end, 30000)
-  end
+  require('enhance.db.helper_rows').lines(connection, query, function(lines)
+    callback(lines and (parse or M.parse_sqlserver_rows)(lines) or nil)
+  end)
 end
 
 function M.fetch_sqlserver_rows(connection, callback)

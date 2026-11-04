@@ -1,41 +1,41 @@
 describe('explorer schema-qualified object identity', function()
 
-  -- these tests fake the CLI: they cover explorer_source = "cli" (enhance.catalog's path has its own spec)
-  local saved_config
-  before_each(function()
-    local enhance = require('enhance')
-    saved_config = enhance.get_config
-    enhance.get_config = function()
-      return vim.tbl_extend('force', saved_config() or {}, { explorer_source = 'cli' })
-    end
-  end)
-  after_each(function() require('enhance').get_config = saved_config end)
-  local explorer, cli, original_system, queries
+  -- tree lists come from enhance.catalog, scripts through the helper (helper_rows.text): both faked here
+  local explorer, catalog, helper_rows, saved, queries
+
+  local function set(rows) return { headers = {}, rows = rows } end
+  ---The catalog for these (schema, table) rows
+  local function with_tables(db, conn, names)
+    local rows = {}
+    for _, n in ipairs(names) do rows[#rows + 1] = { n[1], n[2], 'BASE TABLE' } end
+    local cat = catalog._build({ set(rows), set({}), set({}), set({}), set({}) }, db, conn)
+    catalog.get = function() return cat end
+  end
 
   before_each(function()
     package.loaded['enhance.explorer'] = nil
     explorer = require('enhance.explorer')
-    cli = require('enhance.db.cli_credentials')
-    original_system = cli.system
+    catalog = require('enhance.catalog')
+    helper_rows = require('enhance.db.helper_rows')
+    saved = { catalog.get, helper_rows.text, require('enhance.db.cli_credentials').system }
     queries = {}
-    cli.system = function(cmd)
-      local query
-      for index, value in ipairs(cmd) do
-        if value == '-Q' or value == '-c' or value == '-e' then query = cmd[index + 1]; break end
-      end
+    helper_rows.text = function(_, query, callback)
       queries[#queries + 1] = query
-      return '[dbo].[Artists]\n[archive].[Artists]\n[Odd]]Schema].[select name]\n', 0
+      if callback then vim.schedule(function() callback(nil) end) end
+      return nil
     end
+    require('enhance.db.cli_credentials').system = function() error('no CLI for SQL Server/MySQL/PostgreSQL') end
   end)
 
-  after_each(function() cli.system = original_system end)
+  after_each(function()
+    catalog.get, helper_rows.text, require('enhance.db.cli_credentials').system = saved[1], saved[2], saved[3]
+  end)
 
   it('discovers separate SQL Server schemas and escapes names in list, metadata, and write templates', function()
     local conn = { name = 'C06-sqlserver', type = 'sqlserver', server = 'local', database = 'sample' }
+    with_tables('sqlserver', conn, { { 'dbo', 'Artists' }, { 'archive', 'Artists' }, { 'Odd]Schema', 'select name' } })
     assert.same({ '[dbo].[Artists]', '[archive].[Artists]', '[Odd]]Schema].[select name]' },
       explorer._fetch_tables(conn, true))
-    assert.matches('TABLE_SCHEMA', queries[1], 1, true)
-    assert.matches('QUOTENAME', queries[1], 1, true)
     local name = '[Odd]]Schema].[select name]'
     assert.matches('FROM [Odd]]Schema].[select name]', explorer._generate_metadata_query(conn, name, 'table_list'), 1, true)
     local columns = explorer._generate_metadata_query(conn, name, 'table_columns')
@@ -58,20 +58,16 @@ describe('explorer schema-qualified object identity', function()
 
   it('quotes PostgreSQL and MySQL table identifiers, including reserved words and dots', function()
     local pg = { name = 'C06-pg', type = 'postgresql', database = 'sample' }
-    cli.system = function(cmd)
-      queries[#queries + 1] = cmd[#cmd]
-      return '"public"."Artists"\n"other"."Artists"\n"other"."O""Brien"\n', 0
-    end
+    with_tables('postgresql', pg, { { 'public', 'Artists' }, { 'other', 'Artists' }, { 'other', 'O"Brien' } })
     assert.same({ '"public"."Artists"', '"other"."Artists"', '"other"."O""Brien"' },
       explorer._fetch_tables(pg, true))
-    assert.matches('schemaname', queries[1], 1, true)
     assert.matches('"other"."O""Brien"',
       explorer._generate_metadata_query(pg, '"other"."O""Brien"', 'table_list'), 1, true)
     local columns = explorer._generate_metadata_query(pg, '"other"."O""Brien"', 'table_columns')
     assert.matches("table_schema = 'other'", columns, 1, true)
     assert.matches("table_name = 'O\"Brien'", columns, 1, true)
     local mysql = { name = 'C06-mysql', type = 'mysql', database = 'sample' }
-    cli.system = function() return 'select name\nweird`name\na.b\n', 0 end
+    with_tables('mysql', mysql, { { 'sample', 'select name' }, { 'sample', 'weird`name' }, { 'sample', 'a.b' } })
     assert.same({ '`select name`', '`weird``name`', '`a.b`' }, explorer._fetch_tables(mysql, true))
     assert.matches('FROM `a.b`', explorer._generate_metadata_query(mysql, '`a.b`', 'table_list'), 1, true)
   end)
@@ -92,10 +88,7 @@ describe('explorer schema-qualified object identity', function()
     local conn = { name = 'C06', type = 'sqlserver', server = 'local', database = 'demo' }
     local tables = { '[dbo].[Artists]', '[archive].[Artists]', '[odd].[Tables]' }
     require('enhance.connections').setup({ conn })
-    local catalog = '[dbo].[Artists]\n[archive].[Artists]\n[odd].[Tables]\n'
-    local old_system, old_cli = vim.fn.system, require('enhance.db.cli_credentials').system
-    vim.fn.system = function() return catalog end
-    require('enhance.db.cli_credentials').system = function() return catalog, 0 end
+    with_tables('sqlserver', conn, { { 'dbo', 'Artists' }, { 'archive', 'Artists' }, { 'odd', 'Tables' } })
     local executor = require('enhance.executor')
     local old_probe, old_probe_async = executor.test_connection, executor.test_connection_async
     executor.test_connection = function() return true end
@@ -126,7 +119,7 @@ describe('explorer schema-qualified object identity', function()
     local drop = rows[line_with('DELETE Records')]
     assert.same({ type = 'table_delete_records', conn_name = 'C06', table_name = '[odd].[Tables]' }, drop)
     executor.test_connection, executor.test_connection_async = old_probe, old_probe_async
-    vim.fn.system, require('enhance.db.cli_credentials').system, vim.notify = old_system, old_cli, old_notify
+    vim.notify = old_notify
     pcall(explorer.stop)
   end)
 

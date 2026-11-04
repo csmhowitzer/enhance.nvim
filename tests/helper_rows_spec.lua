@@ -1,4 +1,4 @@
--- Dashboards and object scripts through the helper (explorer_source = "catalog"): no sqlcmd/mysql/psql.
+-- Dashboards and object scripts through the helper: no sqlcmd/mysql/psql.
 describe('metadata through the helper', function()
   local helper_rows = require('enhance.db.helper_rows')
   local saved, queries, reply

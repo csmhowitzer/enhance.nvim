@@ -56,6 +56,7 @@ describe('structured MySQL and PostgreSQL execution', function()
   end)
 
   it('runs the native PostgreSQL wire-protocol regressions through nvt', function()
+    if vim.fn.executable('go') ~= 1 then return pending('go is not installed') end
     local root = vim.fn.fnamemodify(debug.getinfo(1, 'S').source:sub(2), ':h:h')
     local output = vim.fn.system({ 'go', '-C', root .. '/helper-postgres', 'test', './...' })
     assert.equals(0, vim.v.shell_error, output)

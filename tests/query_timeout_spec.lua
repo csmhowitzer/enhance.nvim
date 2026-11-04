@@ -1,33 +1,3 @@
-describe('synchronous structured query timeout', function()
-  it('gives each backend four minutes for the command plus connection/grace time', function()
-    local installer = require('enhance.helper_install')
-    local original_path, original_system = installer.path, vim.system
-    local response = vim.json.encode({ protocol = 1, ok = true, resultSets = {},
-      messages = {}, errors = {}, affectedRows = vim.NIL, durationMs = 1 })
-    local requests = {}
-    installer.path = function() return '/verified/helper' end
-    vim.system = function(_, opts)
-      requests[#requests + 1] = opts
-      return { wait = function() return { code = 0, signal = 0, stdout = response } end }
-    end
-    local ok, err = pcall(function()
-      for _, db in ipairs({ 'sqlserver', 'mysql', 'postgresql' }) do
-        local parsed, query_error = require('enhance.db.helper_sync').execute(db,
-          { server = 'local', database = 'sample', user = 'reader' }, 'SELECT 1;')
-        assert.is_nil(query_error)
-        assert.is_not_nil(parsed)
-      end
-      assert.equals(3, #requests)
-      for _, request in ipairs(requests) do
-        assert.equals(240, vim.json.decode(request.stdin).commandTimeoutSeconds)
-        assert.equals(260000, request.timeout)
-      end
-    end)
-    installer.path, vim.system = original_path, original_system
-    if not ok then error(err) end
-  end)
-end)
-
 describe('interactive connection probes', function()
   local executor = require('enhance.executor')
   local saved, runs, cancels
@@ -70,23 +40,7 @@ describe('interactive connection probes', function()
 end)
 
 describe('SQLite query timeout', function()
-  it('bounds explicit synchronous SQLite statements to four minutes', function()
-    local original_system = vim.system
-    local deadline
-    vim.system = function(_, opts)
-      deadline = opts.timeout
-      return { wait = function() return { code = 124, stdout = '', stderr = 'timed out' } end }
-    end
-    local ok, err = pcall(function()
-      local _, query_error = require('enhance.db.sqlite').execute_single({ path = ':memory:' }, 'SELECT 1;')
-      assert.equals(240000, deadline)
-      assert.is_not_nil(query_error)
-    end)
-    vim.system = original_system
-    if not ok then error(err) end
-  end)
-
-  -- the whole script runs in one sqlite3 process (db/sqlite.lua run_script_async)
+    -- the whole script runs in one sqlite3 process (db/sqlite.lua run_script_async)
   local function with_fake_sqlite(fn)
     local saved = { vim.system, vim.fn.filereadable, vim.notify, require('enhance.results').display }
     local calls, displayed = {}, {}

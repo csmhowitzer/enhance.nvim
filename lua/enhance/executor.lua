@@ -1,35 +1,9 @@
 -- enhance.nvim - Query executor
--- Executes database queries using CLI tools (sqlite3, psql, etc.)
+-- Runs queries: SQL Server/MySQL/PostgreSQL through the helper, SQLite through sqlite3
 
 local M = {}
 
 local sqlite_adapter    = require("enhance.db.sqlite")
-local sqlserver_adapter = require("enhance.db.sqlserver")
-local mysql_adapter     = require("enhance.db.mysql")
-local postgres_adapter  = require("enhance.db.postgres")
-
----Test database connection
----@param connection table Database connection
----@return boolean success True if connection successful
----@return string? error_msg Error message if connection failed
-function M.test_connection(connection)
-  local db_type = connection.type:lower():gsub("[%s%-_]", "")
-
-  if db_type == "sqlite" then
-    return sqlite_adapter.test_connection(connection)
-
-  elseif db_type == "sqlserver" or db_type == "mssql" then
-    return sqlserver_adapter.test_connection(connection)
-
-  elseif db_type == "mysql" or db_type == "mariadb" then
-    return mysql_adapter.test_connection(connection)
-
-  elseif db_type == "postgres" or db_type == "postgresql" then
-    return postgres_adapter.test_connection(connection)
-  end
-
-  return false, "Unsupported database type: " .. connection.type
-end
 
 ---Probe a connection without blocking interactive workspace navigation. SQL Server, MySQL and PostgreSQL
 ---go through the helper (SELECT 1 with the same driver, login and certificate rules as queries; the password
@@ -116,17 +90,6 @@ function M.execute(connection, query, query_bufnr, opts)
   return true
 end
 
----Execute a single SQLite statement and return parsed result (delegates to sqlite adapter)
----@param connection table SQLite connection
----@param statement_text string Single SQL statement
----@return table|nil Parsed result or nil on error
----@return string|nil Error message if execution failed
----@return number Execution time in milliseconds
----@return number Row count
-local function execute_single_sqlite_statement(connection, statement_text)
-  return sqlite_adapter.execute_single(connection, statement_text)
-end
-
 ---Build a statement result object with a consistent structure
 ---@param stmt table Statement object with .type and .text fields
 ---@param connection table Database connection
@@ -185,13 +148,12 @@ local function make_statement_result(stmt, connection, duration, row_count, pars
   return result
 end
 
----Execute statements individually (de-batched) using a DB-specific executor
----Shared implementation for all database types that support debatch mode.
+---Show a script's results, one section per statement that ran (SQLite)
 ---@param connection table Database connection
----@param groups table[] Execution groups from the statement classifier
 ---@param query_bufnr number? Optional query buffer number
----@param execute_single_fn function DB-specific single-statement executor
----  Signature: fn(connection, stmt_text) -> parsed_result, err, duration, row_count
+---@param all_statement_results table[] From make_statement_result, in order
+---@param total_duration number ms
+---@param had_error boolean The last statement failed
 ---@param extra table? More metadata (run, truncated, max_rows)
 local function display_debatch(connection, query_bufnr, all_statement_results, total_duration, had_error, extra)
   local formatter = require("enhance.formatter")
@@ -226,47 +188,6 @@ local function display_debatch(connection, query_bufnr, all_statement_results, t
   if had_error then
     vim.notify("Query execution failed with partial results", vim.log.levels.WARN)
   end
-end
-
-local function group_sql(group)
-  local texts = {}
-  for _, stmt in ipairs(group.statements) do texts[#texts + 1] = stmt.text end
-  -- Put separators on their own lines so a trailing -- comment cannot swallow them.
-  return table.concat(texts, '\n;\n')
-end
-
-local function append_group_results(results, group, connection, sql, parsed_result, err, duration, row_count)
-  if group.type == 'batch' and not err then
-    local tables = parsed_result and parsed_result.result_sets or {}
-    if #tables == 0 and parsed_result and parsed_result.headers then tables = { parsed_result } end
-    for index, result_table in ipairs(tables) do
-      local stmt = group.statements[index] or { type = 'SELECT', text = sql }
-      table.insert(results, make_statement_result(stmt, connection, index == 1 and duration or 0,
-        #result_table.rows, result_table, nil))
-    end
-  else
-    table.insert(results, make_statement_result(group.statements[1], connection, duration, row_count, parsed_result, err))
-  end
-end
-
-local function execute_debatch(connection, groups, query_bufnr, execute_single_fn)
-  local results, duration, had_error = {}, 0, false
-  for _, group in ipairs(groups) do
-    local sql = group_sql(group)
-    local parsed, err, elapsed, rows = execute_single_fn(connection, sql)
-    duration = duration + elapsed
-    append_group_results(results, group, connection, sql, parsed, err, elapsed, rows)
-    if err then had_error = true; break end
-  end
-  display_debatch(connection, query_bufnr, results, duration, had_error)
-end
-
----Execute SQLite statements individually (de-batched)
----@param connection table SQLite connection
----@param groups table[] Execution groups from classifier
----@param query_bufnr number? Optional query buffer number
-local function execute_debatch_sqlite(connection, groups, query_bufnr)
-  execute_debatch(connection, groups, query_bufnr, execute_single_sqlite_statement)
 end
 
 local sqlite_queries = {}
@@ -536,8 +457,5 @@ M._execute_sqlite = M.execute_sqlite
 M._execute_sqlserver = M.execute_sqlserver
 M._execute_mysql = M.execute_mysql
 M._execute_postgres = M.execute_postgres
-M._execute_single_sqlite_statement = execute_single_sqlite_statement
-M._execute_debatch_sqlite = execute_debatch_sqlite
-M._prepare_sqlite_query = sqlite_adapter.prepare_query
 
 return M

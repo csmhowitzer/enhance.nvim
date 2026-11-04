@@ -1,4 +1,4 @@
--- The explorer tree's lists from enhance.catalog (explorer_source = "catalog"): no sqlcmd/mysql/psql.
+-- The explorer tree's lists from enhance.catalog: no sqlcmd/mysql/psql.
 describe('explorer lists from enhance.catalog', function()
   local explorer, catalog, cli, saved
 

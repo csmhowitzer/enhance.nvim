@@ -9,52 +9,6 @@ describe("enhance.executor", function()
     executor = require("enhance.executor")
   end)
   
-  describe("test_connection", function()
-    it("should reject unsupported database type", function()
-      local connection = {
-        name = "Test DB",
-        type = "mongodb",
-      }
-      
-      local success, error_msg = executor.test_connection(connection)
-      
-      assert.is_false(success)
-      assert.is_not_nil(error_msg)
-      assert.matches("Unsupported database type", error_msg)
-    end)
-    
-    it("should normalize database type names", function()
-      -- Test that different variations are normalized correctly
-      local test_cases = {
-        { input = "SQL Server", normalized = "sqlserver" },
-        { input = "sql-server", normalized = "sqlserver" },
-        { input = "sqlserver", normalized = "sqlserver" },
-        { input = "MSSQL", normalized = "mssql" },
-        { input = "My SQL", normalized = "mysql" },
-        { input = "postgres", normalized = "postgres" },
-        { input = "PostgreSQL", normalized = "postgresql" },
-      }
-
-      for _, test in ipairs(test_cases) do
-        local normalized = test.input:lower():gsub("[%s%-_]", "")
-        assert.equals(test.normalized, normalized, "Failed for: " .. test.input)
-      end
-    end)
-    
-    it("should handle SQLite file not found", function()
-      local connection = {
-        name = "Test DB",
-        type = "sqlite",
-        path = "/nonexistent/database.db",
-      }
-      
-      local success, error_msg = executor.test_connection(connection)
-      
-      assert.is_false(success)
-      assert.is_not_nil(error_msg)
-      assert.matches("Database file not found", error_msg)
-    end)
-  end)
   
   describe("execute", function()
     it("should route to correct executor based on database type", function()

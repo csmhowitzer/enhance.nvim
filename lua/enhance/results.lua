@@ -642,7 +642,7 @@ function M.display_message(lines, is_error)
   if is_error then
     local config = require("enhance").get_config()
     vim.schedule(function()
-      M.apply_error_highlighting(buf, config)
+      M.apply_error_highlighting(buf, config, { message = true })
     end)
   end
 
@@ -1179,87 +1179,54 @@ function M.apply_error_highlighting(bufnr, config, metadata)
   if not vim.api.nvim_buf_is_valid(bufnr) then
     return
   end
-
-  -- Create namespace for error highlights
   local ns_id = vim.api.nvim_create_namespace('enhance_error_highlight')
-
-  -- Get all lines in buffer
   local lines = vim.api.nvim_buf_get_lines(bufnr, 0, -1, false)
-
-  -- Data-driven approach: Use metadata.statement_results to determine what to highlight
-  if metadata and metadata.statement_results then
-    -- Check if we have a single error result (Scenario 6 case)
-    if #metadata.statement_results == 1 and metadata.statement_results[1].error then
-      -- Single error result: highlight everything after the status line (line 0) and separator (line 1)
-      for line_num = 2, #lines - 1 do
-        vim.api.nvim_buf_add_highlight(
-          bufnr,
-          ns_id,
-          'EnhanceError',
-          line_num,
-          0,
-          -1
-        )
-      end
-      return
+  local function paint(from, to)
+    for line_num = from, to do
+      vim.api.nvim_buf_add_highlight(bufnr, ns_id, 'EnhanceError', line_num, 0, -1)
     end
-    -- Find all "Result Set X/Y" lines and check if statement X has error flag
+  end
+
+  -- a message buffer: all of it
+  if metadata and metadata.message then return paint(0, #lines - 1) end
+
+  -- the first line after the status line, wherever the status line is (0-based)
+  local first = 0
+  local status = config and config.status_line
+  if status and status.enabled and status.position == 'top' then first = 2 end
+  local last = #lines - 1
+  if status and status.enabled and status.position == 'bottom' then last = #lines - 3 end
+
+  -- several statements: each failed statement's section, never the ones that worked
+  if metadata and metadata.statement_results then
+    if #metadata.statement_results == 1 and metadata.statement_results[1].error then
+      return paint(first, last)
+    end
     for line_num = 0, #lines - 1 do
-      local line = lines[line_num + 1]  -- Lua is 1-indexed
-      local result_set_num = line and line:match("^Result Set (%d+)/%d+")
-
-      if result_set_num then
-        local stmt_idx = tonumber(result_set_num)
-        local statement = metadata.statement_results[stmt_idx]
-
-        -- If this statement has error flag, highlight this result set
-        if statement and statement.error then
-          -- Highlight from line AFTER "Result Set X/Y" header until next "Result Set" or end
-          -- (Skip the header line to preserve its special highlighting)
-          local section_start = line_num + 1  -- Start after header line
-          local section_end = #lines - 1  -- Default to end of buffer
-
-          -- Find next "Result Set" line
-          for next_line_num = line_num + 1, #lines - 1 do
-            local next_line = lines[next_line_num + 1]
-            if next_line and next_line:match("^Result Set") then
-              section_end = next_line_num - 1  -- Stop before next result set
-              break
-            end
-          end
-
-          -- Highlight this error result set section (excluding header)
-          for hl_line_num = section_start, section_end do
-            vim.api.nvim_buf_add_highlight(
-              bufnr,
-              ns_id,
-              'EnhanceError',
-              hl_line_num,
-              0,
-              -1
-            )
-          end
+      local stmt_idx = tonumber((lines[line_num + 1] or ''):match("^Result Set (%d+)/%d+"))
+      local statement = stmt_idx and metadata.statement_results[stmt_idx]
+      if statement and statement.error then
+        local section_end = last
+        for next_line_num = line_num + 1, last do
+          if (lines[next_line_num + 1] or ''):match("^Result Set") then section_end = next_line_num - 1; break end
         end
+        paint(line_num + 1, section_end) -- the header line keeps its own colours
       end
     end
     return
   end
 
-  -- Strategy 3: Fallback - highlight all lines after status line (old behavior)
-  local data_start_line = 0
-  if config.status_line and config.status_line.enabled and config.status_line.position == 'top' then
-    data_start_line = 2  -- Skip status line (2 lines)
-  end
-
-  for line_num = data_start_line, #lines - 1 do
-    vim.api.nvim_buf_add_highlight(
-      bufnr,
-      ns_id,
-      'EnhanceError',
-      line_num,
-      0,
-      -1
-    )
+  -- one run: only its error lines (the failure header and its reason, ERROR: lines), never result rows
+  local line_num = first
+  while line_num <= last do
+    local line = lines[line_num + 1]
+    if line == 'Query Execution Failed' or line == 'Query Cancelled' then
+      paint(line_num, math.min(line_num + 1, last))
+      line_num = line_num + 2
+    else
+      if line:match('^ERROR: ') then paint(line_num, line_num) end
+      line_num = line_num + 1
+    end
   end
 end
 

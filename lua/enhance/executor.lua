@@ -488,13 +488,22 @@ local function execute_helper(connection, query, query_bufnr, opts)
           lines[#lines + 1] = 'Message: ' .. line
         end
       end
+      local error_lines = {}
       for _, error in ipairs(response.errors) do
         local label = 'ERROR: '
         if type(error.number) == 'number' then label = label .. 'Msg ' .. error.number .. ': ' end
         if type(error.sqlState) == 'string' then label = label .. '[' .. error.sqlState .. '] ' end
         for _, line in ipairs(vim.split(error.message, '\n', { plain = true })) do
-          lines[#lines + 1] = label .. line
+          error_lines[#error_lines + 1] = label .. line
         end
+      end
+      if #error_lines > 0 then
+        -- errors first (not under thousands of rows), then what ran before them; cell lookups shift along
+        error_lines[#error_lines + 1] = ''
+        local shifted = {}
+        for line, row in pairs(metadata.result_rows or {}) do shifted[line + #error_lines] = row end
+        metadata.result_rows = shifted
+        lines = vim.list_extend(error_lines, lines)
       end
     end
     if cancelled then

@@ -297,6 +297,11 @@ local function activate(win, buf)
           end
           window_options[win] = nil
         end
+        -- the window had whatever the start screen had (often no numbers); a query gets your settings
+        local shown = vim.api.nvim_win_get_buf(win)
+        if require('enhance.query_window')._attached[shown] then
+          require('enhance.query_window').apply(win, shown)
+        end
       end)
     end,
   })

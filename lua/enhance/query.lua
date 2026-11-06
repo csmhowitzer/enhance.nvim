@@ -93,6 +93,9 @@ end
 function M.setup_keymaps(bufnr)
   local config = require("enhance").get_config()
 
+  -- your line-number settings and an always-there top bar in every window showing it
+  require('enhance.query_window').attach(bufnr)
+
   require('enhance.completion').setup(bufnr, require('enhance.connections').for_buffer(bufnr))
 
   -- Execute query keymap

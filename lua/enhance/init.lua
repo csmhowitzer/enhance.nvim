@@ -36,6 +36,7 @@ function M.setup(opts)
   local valid, err = config.validate_config(candidate)
   if not valid then error('Invalid Enhance configuration: ' .. err, 2) end
   M.config = candidate
+  require('enhance.query_window').remember_defaults() -- your line-number settings, for query windows
 
   if not M.config.enabled then
     return

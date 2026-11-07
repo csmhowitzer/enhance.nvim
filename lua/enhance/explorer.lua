@@ -1291,6 +1291,11 @@ refresh_explorer = function()
 		end
 		vim.api.nvim_win_set_cursor(explorer_win, cursor_pos)
 	end
+	-- dragging the border narrower scrolls the (still wider) frame sideways; once it's redrawn at the new width,
+	-- show it from its left edge again, cursor at the line's start (further right, it would scroll it back)
+	if explorer_win and vim.api.nvim_win_is_valid(explorer_win) then
+		vim.api.nvim_win_call(explorer_win, function() vim.fn.winrestview({ leftcol = 0, col = 0, curswant = 0 }) end)
+	end
 end
 
 ---Simple confirmation dialog for file deletion

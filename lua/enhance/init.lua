@@ -154,14 +154,20 @@ function M.setup_keymaps()
   end
 
   -- Smart key: starts the workspace if not initialized, otherwise toggles the explorer
-  map("e", function()
+  local function explorer_key()
     local explorer = require("enhance.explorer")
     if explorer.is_initialized() then
       explorer.toggle()
     else
       explorer.start()
     end
-  end, "Database [E]xplorer")
+  end
+  map("e", explorer_key, "Database [E]xplorer")
+  -- keymaps.toggle: the same, on one key of your choosing (e.g. <leader>a)
+  local toggle = M.config and M.config.keymaps and M.config.keymaps.toggle
+  if type(toggle) == "string" and toggle ~= "" then
+    vim.keymap.set("n", toggle, explorer_key, { desc = "Database explorer (show/hide)" })
+  end
   map("q", function()
     require("enhance.explorer").new_query()
   end, "New [Q]uery")

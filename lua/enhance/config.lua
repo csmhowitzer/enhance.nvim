@@ -45,6 +45,8 @@ function M.defaults()
       -- Was <leader>d before 2026-10 (LazyVim's debug group); set prefix = "<leader>d" to keep the old keys.
       prefix = "<leader>o",
       execute_query = "<F5>",
+      -- one key that starts the workspace or shows/hides the explorer (like <prefix>e), e.g. "<leader>a"; false = none
+      toggle = false,
     },
     -- T-SQL colours (treesitter's sql parser can't parse T-SQL): SQL Server query buffers and attached
     -- buffers get syntax/enhance_tsql.vim. all_sql_files = true also uses it for every other .sql file
@@ -413,6 +415,10 @@ function M.validate_config(config)
   end
   if type(config.keymaps) ~= 'table' or type(config.keymaps.execute_query) ~= 'string' then
     return false, 'keymaps.execute_query must be a string'
+  end
+  local toggle = config.keymaps.toggle
+  if toggle ~= nil and toggle ~= false and type(toggle) ~= 'string' then
+    return false, 'keymaps.toggle must be a key (string) or false'
   end
   local prefix = config.keymaps.prefix
   if prefix ~= nil and prefix ~= false and type(prefix) ~= 'string' then

@@ -144,6 +144,7 @@ require("enhance").setup({
 | `connections_file` | string | `~/.local/share/enhance/connections.json` | Path to connections JSON file |
 | `connections` | table[] | `{}` | Connections listed inline (`{ { name = "Local", type = "sqlite", path = "~/app.db" } }`); when set, used instead of `connections_file` |
 | `keymaps.execute_query` | string | `<F5>` | Keymap to execute query |
+| `keymaps.toggle` | string \| false | `false` | One key that starts the workspace or shows/hides the explorer, like `<prefix>e` (e.g. `"<leader>a"`) |
 | `syntax.tsql` | boolean | `true` | T-SQL colours for SQL Server query buffers and buffers attached through the API (DB pads), instead of treesitter's `sql` parser, which can't parse T-SQL |
 | `tmp_retention_days` | number \| false | `14` | Temporary query files (New Query, auto-saved on quit) untouched for this many days and not open are deleted when the workspace starts; saved queries are never touched. `false` keeps them all |
 | `completion` | `"bod"` \| `"dadbod"` \| false | `"bod"` | SQL completion in query buffers and attached buffers: enhance.bod (`[EB]`, see SQL completion), vim-dadbod-completion, or none |

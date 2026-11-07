@@ -3070,8 +3070,14 @@ back_to_parent = function()
 end
 
 ---Open the explorer drawer on the left: fixed width, no wrapping, no split separator (review.nvim's panel look)
+local border_watched = false
+
 local function open_explorer_window()
 	local width = 35 -- TODO: Make configurable
+	if not border_watched then -- its drawn right border resizes it when dragged
+		border_watched = true
+		require("enhance.border_drag").watch(function() return M.get_explorer_window() end)
+	end
 	vim.cmd("topleft vsplit")
 	explorer_win = vim.api.nvim_get_current_win()
 	vim.api.nvim_win_set_buf(explorer_win, explorer_buf)

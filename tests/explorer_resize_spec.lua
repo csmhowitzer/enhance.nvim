@@ -19,4 +19,21 @@ describe('explorer resize', function()
     assert.equals(0, view.leftcol)
     assert.equals(25, width)
   end)
+
+  it("a press on the drawn right border starts a resize; anywhere else passes through", function()
+    local drag = require('enhance.border_drag')
+    local win = vim.api.nvim_get_current_win()
+    drag.watch(function() return win end)
+    local saved = vim.fn.getmousepos
+    local width = vim.api.nvim_win_get_width(win)
+    vim.fn.getmousepos = function() return { winid = win, wincol = width, screencol = width } end
+    assert.equals(win, drag._border_under_mouse())
+    local press = vim.fn.maparg('<LeftMouse>', 'n', false, true)
+    assert.equals('', press.callback(), 'the press is taken by the resize')
+    vim.fn.getmousepos = function() return { winid = win, wincol = 3, screencol = 3 } end
+    assert.is_nil(drag._border_under_mouse())
+    vim.fn.maparg('<LeftRelease>', 'n', false, true).callback()
+    assert.equals('<LeftMouse>', press.callback(), 'an ordinary click goes on to Vim')
+    vim.fn.getmousepos = saved
+  end)
 end)

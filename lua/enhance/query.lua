@@ -111,6 +111,20 @@ function M.setup_keymaps(bufnr)
     M.execute_visual_selection(bufnr, lines)
   end, { buffer = bufnr, desc = "Execute selected SQL" })
 
+  -- Format the query (or the selected lines), and automatically on save / run / leave when configured
+  local format_key = require("enhance").prefixed("f")
+  if format_key then
+    vim.keymap.set('n', format_key, function()
+      require('enhance.format').buffer(bufnr)
+    end, { buffer = bufnr, desc = "Format the query" })
+    vim.keymap.set('x', format_key, function()
+      local a, b = vim.fn.line("v"), vim.fn.line(".")
+      vim.api.nvim_feedkeys(vim.keycode('<Esc>'), 'nx', false)
+      require('enhance.format').buffer(bufnr, math.min(a, b), math.max(a, b))
+    end, { buffer = bufnr, desc = "Format the selected lines" })
+  end
+  M.setup_format_triggers(bufnr)
+
   vim.keymap.set('n', '<C-c>', function()
     require('enhance.executor').cancel_query(bufnr)
   end, { buffer = bufnr, desc = "Cancel the running query" })
@@ -122,6 +136,35 @@ function M.setup_keymaps(bufnr)
       require("enhance").confirm_delete_file()
     end, { buffer = bufnr, desc = "Delete query file (asks first)" })
   end
+end
+
+---Is automatic formatting on for this trigger in this buffer? Never for temporary (throwaway) query files.
+---@param bufnr integer
+---@param trigger "save"|"run"|"leave"
+---@return boolean
+function M.formats_on(bufnr, trigger)
+  local config = require("enhance").get_config()
+  local on = config and config.format and config.format.on or {}
+  if not vim.tbl_contains(on, trigger) then return false end
+  return not require('enhance.format').is_throwaway(vim.api.nvim_buf_get_name(bufnr))
+end
+
+---Format before saving / when leaving the buffer, if configured (set once per buffer)
+---@param bufnr integer
+function M.setup_format_triggers(bufnr)
+  local group = vim.api.nvim_create_augroup('EnhanceFormat' .. bufnr, { clear = true })
+  vim.api.nvim_create_autocmd('BufWritePre', {
+    group = group, buffer = bufnr,
+    callback = function()
+      if M.formats_on(bufnr, 'save') then require('enhance.format').buffer(bufnr) end
+    end,
+  })
+  vim.api.nvim_create_autocmd('BufLeave', {
+    group = group, buffer = bufnr,
+    callback = function()
+      if M.formats_on(bufnr, 'leave') and vim.bo[bufnr].modifiable then require('enhance.format').buffer(bufnr) end
+    end,
+  })
 end
 
 ---Execute the entire buffer content
@@ -145,6 +188,8 @@ function M.execute_current_query(bufnr)
     })
     return
   end
+
+  if M.formats_on(bufnr, 'run') then require('enhance.format').buffer(bufnr) end
 
   -- Get all buffer lines
   local lines = vim.api.nvim_buf_get_lines(bufnr, 0, -1, false)

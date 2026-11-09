@@ -58,6 +58,16 @@ function M.defaults()
     -- Temporary query files (New Query, auto-saved on quit) not modified for this many days and not open in a
     -- buffer are deleted when the workspace starts; saved queries are never touched. false = keep them all.
     tmp_retention_days = 14,
+    -- Query formatting (no dependencies): <prefix>f formats the query buffer, or the selection in visual mode.
+    -- Style "nested": each clause keyword on its own line with its contents indented under it, one column or
+    -- condition per line, commas at line ends, ON nested under its JOIN, CASE and subqueries nested, keywords in
+    -- capitals. Comments and statements it doesn't format (DECLARE, IF, EXEC, ...) stay exactly as written.
+    format = {
+      on = {},        -- also format automatically: any of "save", "run" (F5 on the whole buffer), "leave" (leaving
+                      -- the buffer). Never for temporary (throwaway) query files; the key works everywhere.
+      style = "nested",
+      indent = 4,     -- spaces per level
+    },
     completion = "bod", -- "bod": enhance.bod ([EB], from the catalog via the helper); "dadbod": vim-dadbod-completion; false: none
     max_rows = 10000, -- rows kept per result set (the rest are counted, not shown; R in results shows all); false: no cap
     cancel_grace_seconds = 5, -- a cancelled query's helper gets this long to stop it on the server before it's killed
@@ -440,6 +450,21 @@ function M.validate_config(config)
   local retention = config.tmp_retention_days
   if retention ~= false and (type(retention) ~= 'number' or retention < 1) then
     return false, 'tmp_retention_days must be a number of days (at least 1) or false'
+  end
+  local format = config.format
+  if type(format) ~= 'table' then return false, 'format must be a table' end
+  if type(format.on) ~= 'table' or not vim.islist(format.on) then
+    return false, 'format.on must be a list of "save", "run", "leave"'
+  end
+  for _, when in ipairs(format.on) do
+    if when ~= 'save' and when ~= 'run' and when ~= 'leave' then
+      return false, 'format.on: unknown trigger "' .. tostring(when) .. '" (use "save", "run", "leave")'
+    end
+  end
+  if format.style ~= 'nested' then return false, 'format.style must be "nested"' end
+  if type(format.indent) ~= 'number' or format.indent ~= math.floor(format.indent) or format.indent < 1
+    or format.indent > 8 then
+    return false, 'format.indent must be a whole number of spaces from 1 to 8'
   end
   if type(config.highlights) ~= 'table' then return false, 'highlights must be a table of groups' end
   for name, spec in pairs(config.highlights) do

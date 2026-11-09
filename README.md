@@ -150,6 +150,9 @@ require("enhance").setup({
 | `completion` | `"bod"` \| `"dadbod"` \| false | `"bod"` | SQL completion in query buffers and attached buffers: enhance.bod (`[EB]`, see SQL completion), vim-dadbod-completion, or none |
 | `max_rows` | number \| false | `10000` | Rows kept per result set (every engine). A bigger result shows the first rows and says `Rows: 10,000 of 1,234,567 \| capped at 10,000 · R: all rows` in its status line; `R` in results re-runs it with every row. The helper still reads the rest (so later statements in a script run) but only counts them: memory, the transfer to Neovim and the display stay small. `false`: no cap |
 | `cancel_grace_seconds` | number | `5` | When you cancel a query (or it times out), the helper is asked to stop it on the server and gets this long to do so before it's killed. A killed helper only drops the connection, so a statement that returns nothing (a long `UPDATE`) may still finish; you're warned when that happens. `0` kills straight away |
+| `format.on` | list | `{}` | Format query buffers automatically: any of `"save"` (before `:w` writes), `"run"` (`F5` on the whole buffer), `"leave"` (leaving the buffer). Never for temporary query files. `<prefix>f` formats any time (see Formatting queries) |
+| `format.style` | string | `"nested"` | The layout (see Formatting queries) |
+| `format.indent` | number | `4` | Spaces per level |
 | `highlights` | table | `{}` | Replace any `Enhance*` highlight group (see Highlight groups) |
 | `syntax.all_sql_files` | boolean | `false` | Also use the T-SQL colours for every other `.sql` file, except buffers tied to another engine |
 | `ui.results_position` | string | `"split"` | Results window position |
@@ -366,6 +369,37 @@ require('enhance').setup({ ui = { dashboard = { card_border = 'MyDashboardBorder
 vim.api.nvim_set_hl(0, 'MyDashboardBorder', { fg = '#cba6f7' })
 ```
 
+### Formatting queries
+
+`<leader>of` formats the query buffer (in visual mode, the selected lines). Set `format.on = { "save" }` to
+format saved queries every time you write them; temporary query files are left alone. Nothing to install.
+
+The `"nested"` style puts each clause keyword on its own line with its contents indented under it, one column
+or condition per line, commas at the end of a line (never the start), `ON` nested under its `JOIN`, `CASE` and
+subqueries nested, and keywords in capitals:
+
+```sql
+SELECT TOP 100
+    prdct.Name AS ProductName,
+    cat.Name AS CategoryName
+FROM
+    Production.Product AS prdct
+    LEFT JOIN Production.ProductCategory AS cat
+        ON prdct.CategoryID = cat.CategoryID
+WHERE
+    prdct.ListPrice <= 1000.00
+    AND prdct.Color IN ('Black', 'Red', 'Silver')
+ORDER BY
+    prdct.ListPrice DESC,
+    prdct.Name
+```
+
+It formats `SELECT` (with `WITH`, `UNION`), `INSERT`, `UPDATE` and `DELETE`. Only whitespace and keyword case
+change: each formatted statement is checked against the original and kept as it was if anything else differs.
+Comments, commented-out statements and blank lines stay exactly where they are; a run of lines with a comment
+inside it, and statements like `DECLARE`, `IF`, `EXEC`, `CREATE` or `MERGE`, are left as written. Names keep
+their case (`t.Date`, `AS Percent`, `[Order]`); only reserved words and built-in function calls are capitalised.
+
 ### SQL completion (enhance.bod)
 
 Query buffers and attached buffers (DB pads) complete from the connected database's catalog. Suggestions are
@@ -423,6 +457,7 @@ The cursor stays on its node when the tree redraws (new results, catalog lookups
 
 **Query Buffer:**
 - `<F5>` - Execute query (normal mode: entire buffer, visual mode: selection)
+- `<leader>of` - Format the query (visual mode: the selected lines; see Formatting queries)
 - `:w` - Save query (prompts for filename if new)
 
 **Results Buffer:**

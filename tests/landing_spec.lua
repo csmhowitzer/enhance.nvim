@@ -72,8 +72,9 @@ describe('enhance landing page', function()
     assert.not_equals(dashboard, refreshed)
     assert.is_false(vim.api.nvim_buf_is_valid(dashboard))
 
-    vim.api.nvim_win_set_buf(vim.api.nvim_get_current_win(), vim.api.nvim_create_buf(true, false))
-    assert.is_true(vim.wait(200, function() return vim.wo.list end, 10))
+    local editor = explorer.get_query_editor_window() -- (the cursor starts in the explorer)
+    vim.api.nvim_win_set_buf(editor, vim.api.nvim_create_buf(true, false))
+    assert.is_true(vim.wait(200, function() return vim.wo[editor].list end, 10))
   end)
 
   it('leaves an existing file alone when opening the workspace', function()

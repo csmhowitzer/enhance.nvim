@@ -3323,8 +3323,8 @@ function M.start()
 		require("enhance.landing").show_welcome(query_editor_win)
 	end
 
-	-- Focus the query editor so user can start typing
-	vim.api.nvim_set_current_win(query_editor_win)
+	-- the cursor goes into the explorer when it appears (pick a connection or a query from there)
+	vim.api.nvim_set_current_win(explorer_win)
 end
 
 ---Replace the welcome page with the connected database overview.

@@ -103,10 +103,13 @@ function M.setup_keymaps(bufnr)
     M.execute_current_query(bufnr)
   end, { buffer = bufnr, desc = "Execute SQL query" })
 
-  -- Visual mode execution - use command mode to properly exit visual mode first
-  vim.keymap.set('v', config.keymaps.execute_query,
-    string.format(':<C-u>lua require("enhance.query").execute_visual_selection(%d)<CR>', bufnr),
-    { buffer = bufnr, desc = "Execute selected SQL" })
+  -- Visual mode execution: the selection is read while still in visual mode (a block's "$" is only known
+  -- there), then visual mode ends and the text runs
+  vim.keymap.set('x', config.keymaps.execute_query, function()
+    local lines = M.selected_lines()
+    vim.api.nvim_feedkeys(vim.keycode('<Esc>'), 'nx', false)
+    M.execute_visual_selection(bufnr, lines)
+  end, { buffer = bufnr, desc = "Execute selected SQL" })
 
   vim.keymap.set('n', '<C-c>', function()
     require('enhance.executor').cancel_query(bufnr)
@@ -157,9 +160,32 @@ function M.execute_current_query(bufnr)
   require("enhance.executor").execute(connection, query, bufnr)
 end
 
+---The visual selection's text, read while still in visual mode: by character, by line, or a block (Ctrl-V,
+---e.g. to leave out the "-- " of commented-out statements; with "$" every line to its end)
+---@return string[]
+function M.selected_lines()
+  local mode = vim.fn.mode()
+  local from, to = vim.fn.getpos("v"), vim.fn.getpos(".")
+  if mode == "\22" and vim.fn.winsaveview().curswant == vim.v.maxcol then
+    -- block to "$": each line from the block's left column to its end (getregion would stop every line at
+    -- the column of the line the cursor is on)
+    local left = math.min(vim.fn.virtcol({ from[2], from[3] }), vim.fn.virtcol({ to[2], to[3] }))
+    local lines = {}
+    for l = math.min(from[2], to[2]), math.max(from[2], to[2]) do
+      local line = vim.fn.getline(l)
+      local col = vim.fn.virtcol2col(0, l, left)
+      lines[#lines + 1] = (col > 0 and vim.fn.strdisplaywidth(line) >= left) and line:sub(col) or ""
+    end
+    return lines
+  end
+  local kind = (mode == "v" or mode == "V" or mode == "\22") and mode or "v"
+  return vim.fn.getregion(from, to, { type = kind })
+end
+
 ---Execute visual selection
 ---@param bufnr integer Buffer number
-function M.execute_visual_selection(bufnr)
+---@param lines string[]? The selected text (selected_lines); default: the last selection, from its marks
+function M.execute_visual_selection(bufnr, lines)
   local connection = require('enhance.connections').for_buffer(bufnr)
   if not connection then
     -- Show notification and helpful message in results window
@@ -178,36 +204,15 @@ function M.execute_visual_selection(bufnr)
     return
   end
 
-  -- Get visual selection with proper character-level selection
-  local start_pos = vim.fn.getpos("'<")
-  local end_pos = vim.fn.getpos("'>")
-  local start_line = start_pos[2]
-  local start_col = start_pos[3]
-  local end_line = end_pos[2]
-  local end_col = end_pos[3]
-
-  -- Get the selected lines
-  local lines = vim.api.nvim_buf_get_lines(bufnr, start_line - 1, end_line, false)
+  if not lines then
+    local mode = vim.fn.visualmode()
+    lines = vim.fn.getregion(vim.fn.getpos("'<"), vim.fn.getpos("'>"), { type = mode ~= "" and mode or "v" })
+  end
 
   -- Safety check
   if not lines or #lines == 0 then
     vim.notify("No text selected", vim.log.levels.WARN)
     return
-  end
-
-  -- Handle single line selection
-  if #lines == 1 then
-    if lines[1] then
-      lines[1] = string.sub(lines[1], start_col, end_col)
-    end
-  elseif #lines > 1 then
-    -- Multi-line selection: trim first and last lines
-    if lines[1] then
-      lines[1] = string.sub(lines[1], start_col)
-    end
-    if lines[#lines] then
-      lines[#lines] = string.sub(lines[#lines], 1, end_col)
-    end
   end
 
   local query = table.concat(lines, "\n")

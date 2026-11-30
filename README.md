@@ -441,9 +441,9 @@ and passes it to `sqlcmd -P`). `completion = false` turns completion off.
 - `<leader>od` - Delete the current query file (asks first)
 
 **Explorer:**
-- `<CR>` - Expand/collapse a folder (connections, tables, buffers with results, ...); open anything else
-  (New Query, saved queries, results, Columns / CREATE / DROP and the other actions)
-- `o` - Open the item, including a buffer that has results
+- `<CR>` or `o` (the same) - Expand/collapse a folder (connections, tables, procedures, ...); open anything else
+  (New Query, saved queries, results, Columns / CREATE / DROP and the other actions). A buffer that has results
+  opens and shows its result sets under it
 - `n` / `p` - Next / previous item at the same level
 - `b` - Back to the parent, collapsing it
 - `m` - Pin/unpin the table under the cursor on the dashboard (maximum eight per connection)

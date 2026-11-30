@@ -1106,7 +1106,7 @@ local function build_explorer_content()
 	end
 
 	add("")
-	add("<CR> expand · o open · q close")
+	add("<CR> or o: open / expand · q close")
 	table.insert(spans, { #lines, 0, #lines[#lines], "EnhanceExplorerHint" })
 
 	return lines, rows, spans
@@ -3008,12 +3008,20 @@ local ENTER_TYPES = {
 	table = true, temp_table = true, view = true, procedure = true, ["function"] = true,
 }
 
----<CR>: expand/collapse a folder (and a buffer that has results), open anything else
+---<CR> and o: expand/collapse a folder, open anything else. A buffer that has results opens and shows its
+---result sets under it (both at once, so neither key needs choosing).
 ---@param line_num integer
 activate = function(line_num)
 	local node = node_at(line_num)
 	if not node then return end
-	if ENTER_TYPES[node.type] or (node.type == "buffer_item" and node.has_results) then
+	if node.type == "buffer_item" and node.has_results then
+		local key = "conn:" .. node.conn_name .. ":buffer:" .. node.buffer_name
+		if not expanded[key] then
+			expanded[key] = true
+			refresh_explorer() -- its result sets appear below it; the buffer's own line stays put
+		end
+		handle_open(line_num)
+	elseif ENTER_TYPES[node.type] then
 		handle_enter(line_num)
 	else
 		handle_open(line_num)
@@ -3265,7 +3273,7 @@ function M.start()
 				{ buffer = explorer_buf, nowait = true, desc = "Enhance explorer: " .. desc }, opts or {}))
 		end
 		map("n", "<CR>", function() activate(vim.fn.line(".")) end, "expand/collapse a folder, open an item")
-		map("n", "o", function() handle_open(vim.fn.line(".")) end, "open the item (a buffer with results too)")
+		map("n", "o", function() activate(vim.fn.line(".")) end, "same as <CR>: expand/collapse a folder, open an item")
 		map("n", "n", function() step_sibling(1) end, "next item at this level")
 		map("n", "p", function() step_sibling(-1) end, "previous item at this level")
 		map("n", "b", back_to_parent, "back to the parent and collapse it")
